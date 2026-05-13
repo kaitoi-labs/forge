@@ -1,0 +1,11 @@
+node_modules
+.pnpm-store/
+dist
+.turbo
+.DS_Store
+.forge-cache
+output
+build
+coverage
+*.log
+*.tsbuildinfo

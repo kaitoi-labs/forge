@@ -1,0 +1,11 @@
+{
+  "name": "kaitoi-forge-basic-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:native": "forge build --skip-native-build"
+  },
+  "devDependencies": {
+    "kaitoi-forge": "workspace:*"
+  }
+}

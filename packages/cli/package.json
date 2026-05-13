@@ -1,0 +1,34 @@
+{
+  "name": "kaitoi-forge",
+  "version": "0.1.0",
+  "description": "Package self-contained HTML apps as native iOS and Android apps with Capacitor.",
+  "type": "module",
+  "bin": {
+    "forge": "./dist/index.js",
+    "kaitoi-forge": "./dist/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.4.2",
+    "@kaitoi/forge-core": "workspace:*",
+    "@kaitoi/forge-shared": "workspace:*",
+    "commander": "^14.0.3",
+    "ora": "^9.4.0",
+    "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3"
+  }
+}

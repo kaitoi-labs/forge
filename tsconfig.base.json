@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "paths": {
+      "@kaitoi/forge-shared": ["./packages/shared/src/index.ts"],
+      "@kaitoi/forge-core": ["./packages/core/src/index.ts"],
+      "@kaitoi/forge-core/*": ["./packages/core/src/*"],
+      "@kaitoi/forge-templates": ["./packages/templates/src/index.ts"],
+      "@kaitoi/forge-platform-android": ["./packages/platform-android/src/index.ts"],
+      "@kaitoi/forge-platform-ios": ["./packages/platform-ios/src/index.ts"]
+    },
+    "strict": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true
+  }
+}
