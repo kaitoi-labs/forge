@@ -9,3 +9,10 @@ build
 coverage
 *.log
 *.tsbuildinfo
+
+# Real design page used by tests/vwhy-fuel-system.test.ts; kept local, not published
+tests/fixtures/vwhy-fuel-system/
+
+# Copied in by packages/cli/scripts/prepack.mjs
+packages/cli/README.md
+packages/cli/LICENSE

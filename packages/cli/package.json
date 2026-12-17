@@ -1,33 +1,69 @@
 {
   "name": "kaitoi-forge",
   "version": "0.1.0",
-  "description": "Package self-contained HTML apps as native iOS and Android apps with Capacitor.",
+  "description": "Turn a web app into native iOS and Android apps. Built for coding agents: one command, JSON results, and a skill that teaches agents to use it.",
+  "keywords": [
+    "capacitor",
+    "ios",
+    "android",
+    "native",
+    "mobile",
+    "web-app",
+    "html",
+    "cli",
+    "agent",
+    "agent-skill",
+    "claude"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jacobo-kaitoi/kaitoi-forge.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/jacobo-kaitoi/kaitoi-forge#readme",
+  "bugs": "https://github.com/jacobo-kaitoi/kaitoi-forge/issues",
   "type": "module",
+  "engines": {
+    "node": ">=22.0"
+  },
   "bin": {
-    "forge": "./dist/index.js",
-    "kaitoi-forge": "./dist/index.js"
+    "forge": "./dist/bin.js",
+    "kaitoi-forge": "./dist/bin.js"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "skills"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsx src/index.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsdown",
+    "dev": "tsx src/bin.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node scripts/prepack.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.4.2",
-    "@kaitoi/forge-core": "workspace:*",
-    "@kaitoi/forge-shared": "workspace:*",
+    "chokidar": "^5.0.0",
     "commander": "^14.0.3",
+    "emoji-datasource-twitter": "^16.0.0",
+    "emoji-regex": "^10.6.0",
+    "execa": "^9.6.1",
+    "jiti": "^2.7.0",
     "ora": "^9.4.0",
-    "picocolors": "^1.1.1"
+    "parse5": "^8.1.1",
+    "picocolors": "^1.1.1",
+    "sharp": "^0.34.5",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
+    "tsdown": "^0.23.10",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3"
   }

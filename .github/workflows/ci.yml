@@ -21,3 +21,17 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build
+      # Runs the CLI the way users do: through the bin link a package manager installs.
+      - run: pnpm --filter kaitoi-forge-basic-example exec forge --version
+      # Installs the packed tarball with npm, the way users get it, and checks the CLI,
+      # the bundled skill and the code API.
+      - name: Package smoke test
+        run: |
+          pnpm --filter kaitoi-forge pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/kaitoi-forge-*.tgz
+          npx kaitoi-forge --version
+          test -f "$(npx kaitoi-forge skill path)/SKILL.md"
+          node --input-type=module -e "import { build, preview, doctor, resolveConfig } from 'kaitoi-forge'; for (const f of [build, preview, doctor, resolveConfig]) if (typeof f !== 'function') process.exit(1)"

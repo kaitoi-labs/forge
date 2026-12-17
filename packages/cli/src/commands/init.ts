@@ -2,7 +2,7 @@ import path from "node:path";
 import { checkbox, confirm, input } from "@inquirer/prompts";
 import type { Command } from "commander";
 import { ensureDir, pathExists, writeTextFile, type ForgePlatform } from "@kaitoi/forge-shared";
-import { getContext, getLogger } from "../context.js";
+import { getContext, getLogger, printJson } from "../context.js";
 
 interface InitOptions {
   appName?: string;
@@ -18,14 +18,14 @@ export function registerInitCommand(program: Command): void {
     .description("Initialize a new Forge project.")
     .option("--app-name <name>", "Application display name")
     .option("--app-id <id>", "Native bundle id")
-    .option("--input <path>", "HTML file or static directory", "./dist/index.html")
+    .option("--input <path>", "The web app: an HTML file, or a folder with index.html", "./dist")
     .option("--output <path>", "Build output directory", "./build")
     .option("--platforms <items>", "Comma-separated platforms: ios,android")
     .option("-y, --yes", "Use defaults and skip prompts")
     .action(async (options: InitOptions, command) => {
       const context = getContext(command);
       const logger = getLogger(command);
-      const interactive = !options.yes && process.stdin.isTTY;
+      const interactive = !options.yes && !context.json && process.stdin.isTTY;
 
       const appName = options.appName ?? (interactive ? await input({ message: "App name", default: "My App" }) : "My App");
       const appDisplayName = interactive ? await input({ message: "Home screen name", default: appName }) : appName;
@@ -48,12 +48,17 @@ export function registerInitCommand(program: Command): void {
       const configPath = path.join(context.cwd, "forge.config.ts");
       if (await pathExists(configPath)) {
         const overwrite = options.yes || (interactive && await confirm({ message: "forge.config.ts exists. Overwrite?", default: false }));
-        if (!overwrite) return;
+        if (!overwrite) {
+          if (context.json) printJson({ command: "init", configFile: configPath, created: false });
+          else logger.info("Kept the existing forge.config.ts. Pass --yes to overwrite it.");
+          return;
+        }
       }
 
-      await Promise.all(["assets", "icons", "splash", "templates", "output"].map((dir) => ensureDir(path.join(context.cwd, dir))));
-      await writeTextFile(configPath, renderConfig({ appName, appDisplayName, appId, input: options.input ?? "./dist/index.html", output, platforms: selectedPlatforms, icon, splash }));
-      logger.success("Created forge.config.ts and project directories.");
+      await ensureDir(path.join(context.cwd, "assets"));
+      await writeTextFile(configPath, renderConfig({ appName, appDisplayName, appId, input: options.input ?? "./dist", output, platforms: selectedPlatforms, icon, splash }));
+      if (context.json) printJson({ command: "init", configFile: configPath, created: true });
+      else logger.success("Created forge.config.ts. Put the app icon and splash image in ./assets.");
     });
 }
 
@@ -77,7 +82,7 @@ export default defineConfig({
     splash: ${JSON.stringify(values.splash)}
   },
   capacitor: {
-    backgroundColor: "#000000",
+    // backgroundColor: "#000000", // optional: launch screen color; defaults to the icon's background
     allowNavigation: []
   },
   plugins: {

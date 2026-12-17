@@ -1,17 +1,24 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 import {
   ForgeError,
   forgeConfigSchema,
   pathExists,
+  toErrorMessage,
   type ForgeConfig,
   type ForgeConfigInput,
   type ForgePlatform
 } from "@kaitoi/forge-shared";
 
-export function defineConfig(config: ForgeConfigInput): ForgeConfigInput {
-  return config;
-}
+export { defineConfig } from "./define-config.js";
+
+// `forge init` writes `import { defineConfig } from "kaitoi-forge"`. That import has to work
+// even where kaitoi-forge isn't installed (Forge run from a checkout), so config files
+// resolve it to this package's own defineConfig module (.ts from source, .js when built).
+// Next to this module: define-config.ts in src, define-config.js in the published bundle.
+const thisModule = fileURLToPath(import.meta.url);
+const defineConfigModule = path.join(path.dirname(thisModule), `define-config${path.extname(thisModule)}`);
 
 export interface LoadConfigOptions {
   cwd: string;
@@ -21,14 +28,18 @@ export interface LoadConfigOptions {
 
 export async function loadConfig(options: LoadConfigOptions): Promise<ForgeConfig> {
   const configPath = path.resolve(options.cwd, options.configFile ?? "forge.config.ts");
-  const jiti = createJiti(import.meta.url, { interopDefault: true });
+  const jiti = createJiti(import.meta.url, {
+    interopDefault: true,
+    alias: { "kaitoi-forge": defineConfigModule }
+  });
 
   let loaded: unknown;
   try {
     loaded = await jiti.import(configPath, { default: true });
   } catch (error) {
-    throw new ForgeError(`Unable to load config at ${path.relative(options.cwd, configPath)}`, {
-      suggestion: "Run `forge init` or pass --config with a valid config file.",
+    throw new ForgeError(`Unable to load config at ${path.relative(options.cwd, configPath)}: ${toErrorMessage(error)}`, {
+      code: "CONFIG_LOAD_FAILED",
+      suggestion: "Fix the config file, or remove it and pass the settings as flags instead.",
       cause: error
     });
   }
@@ -49,6 +60,7 @@ function parseConfig(input: ForgeConfigInput, cwd: string): ForgeConfig {
   const parsed = forgeConfigSchema.safeParse(input);
   if (!parsed.success) {
     throw new ForgeError("Invalid forge configuration.", {
+      code: "CONFIG_INVALID",
       suggestion: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n")
     });
   }

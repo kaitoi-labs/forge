@@ -2,7 +2,26 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import emojiRegex from "emoji-regex";
-import { copyDir, ensureDir, isDirectory, pathExists, readTextFile, writeTextFile } from "@kaitoi/forge-shared";
+import { copyDir, ensureDir, ForgeError, isDirectory, pathExists, readTextFile, writeTextFile } from "@kaitoi/forge-shared";
+import { firstCssColor, resolveCssVariables, splitTopLevel, topLevelRules } from "./css.js";
+import {
+  applyEdits,
+  attributeRange,
+  childNodes,
+  escapeAttribute,
+  findElement,
+  findElements,
+  getAttribute,
+  isElement,
+  isHtmlElement,
+  parseHtml,
+  textContentRange,
+  walk,
+  type HtmlDocument,
+  type HtmlElement,
+  type SourceEdit
+} from "./html-dom.js";
+import { collectLocalAssets, describeMissingAssets, writeLocalAssets } from "./references.js";
 
 const require = createRequire(import.meta.url);
 const emojiDataPackageDir = path.dirname(require.resolve("emoji-datasource-twitter/package.json"));
@@ -12,100 +31,118 @@ export interface PackageHtmlOptions {
   input: string;
   webDir: string;
   startupSplash?: string;
+  /** Background from config. Painted only when the page doesn't set one itself. */
   backgroundColor?: string;
+  /** Launch screen color, shown behind the startup splash image. */
+  launchBackgroundColor?: string;
 }
 
-export async function packageHtmlApp(options: PackageHtmlOptions): Promise<void> {
+export interface PackageHtmlResult {
+  /** Problems the user should hear about, such as referenced files that don't exist. */
+  warnings: string[];
+  /** Local files the page references, outside the HTML itself. */
+  localFiles: string[];
+}
+
+export interface RewriteHtmlOptions {
+  backgroundColor?: string;
+  launchBackgroundColor?: string;
+  startupSplashUrl?: string;
+}
+
+export async function packageHtmlApp(options: PackageHtmlOptions): Promise<PackageHtmlResult> {
   await ensureDir(options.webDir);
   const startupSplashUrl = await copyStartupSplash(options);
+  const inputIsDirectory = await isDirectory(options.input);
+  const htmlFile = inputIsDirectory ? path.join(options.input, "index.html") : options.input;
 
-  if (await isDirectory(options.input)) {
+  if (inputIsDirectory) {
     await copyDir(options.input, options.webDir);
-    const indexPath = path.join(options.webDir, "index.html");
-    if (await pathExists(indexPath)) {
-      const html = await readTextFile(indexPath);
-      const rewritten = await inlineEmojiImages(rewriteHtmlForCapacitor(html, { backgroundColor: options.backgroundColor, startupSplashUrl }));
-      await writeTextFile(indexPath, rewritten);
+    if (!(await pathExists(htmlFile))) {
+      return { warnings: [`${options.input} has no index.html, so Forge couldn't prepare it for mobile.`], localFiles: [] };
     }
-    return;
   }
 
-  const html = await readTextFile(options.input);
-  const rewritten = await inlineEmojiImages(rewriteHtmlForCapacitor(html, { backgroundColor: options.backgroundColor, startupSplashUrl }));
+  const html = await readTextFile(htmlFile);
+  const assets = await collectLocalAssets({ htmlFile, html, baseDir: inputIsDirectory ? options.input : path.dirname(htmlFile) });
+  const bundled = await writeLocalAssets(assets, options.webDir, { inputIsDirectory });
+  const rewritten = await inlineEmojiImages(rewriteHtmlForCapacitor(bundled, {
+    backgroundColor: options.backgroundColor,
+    launchBackgroundColor: options.launchBackgroundColor,
+    startupSplashUrl
+  }));
   await writeTextFile(path.join(options.webDir, "index.html"), rewritten);
+
+  return { warnings: describeMissingAssets(assets), localFiles: assets.files.map((file) => file.path) };
 }
 
-export function rewriteHtmlForCapacitor(html: string, options: { backgroundColor?: string; startupSplashUrl?: string } = {}): string {
-  const backgroundColor = options.backgroundColor ?? inferInitialBackgroundColor(html) ?? "#000000";
-  const bodyPadding = inferBodyPadding(html);
-  const startupSplashImage = options.startupSplashUrl
-    ? `\n        background-image: url("${options.startupSplashUrl}");`
-    : "";
-  const hasViewport = /<meta\s+name=["']viewport["']/i.test(html);
-  const viewport = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
-  const safeHtml = hasViewport
-    ? html.replace(/<meta\s+name=["']viewport["']\s+content=["']([^"']*)["']\s*\/?>/i, (_match, content: string) => {
-      const nextContent = content.includes("viewport-fit=") ? content : `${content}, viewport-fit=cover`;
-      return `<meta name="viewport" content="${nextContent}">`;
-    })
-    : html.replace(/<head([^>]*)>/i, `<head$1>\n    ${viewport}`);
+/** Local files an input references, and warnings about missing ones, without writing anything. */
+export async function inspectLocalAssets(input: string): Promise<PackageHtmlResult> {
+  const inputIsDirectory = await isDirectory(input);
+  const htmlFile = inputIsDirectory ? path.join(input, "index.html") : input;
+  if (!(await pathExists(htmlFile))) return { warnings: [], localFiles: [] };
+  const assets = await collectLocalAssets({ htmlFile, html: await readTextFile(htmlFile), baseDir: inputIsDirectory ? input : path.dirname(htmlFile) });
+  return { warnings: describeMissingAssets(assets), localFiles: assets.files.map((file) => file.path) };
+}
 
-  const forgeShell = `
-    <meta name="forge-packaged" content="local-capacitor-bundle">
-    <meta name="theme-color" content="${backgroundColor}">
-    <style id="forge-mobile-shell">
-      html {
-        min-height: 100%;
-        background: ${backgroundColor};
-      }
+export function rewriteHtmlForCapacitor(html: string, options: RewriteHtmlOptions = {}): string {
+  const document = parseHtml(html);
+  const styles = readRootStyles(document, html);
+  const edits: SourceEdit[] = [];
+  const head: string[] = ["<meta name=\"forge-packaged\" content=\"local-capacitor-bundle\">"];
 
-      body {
-        min-height: 100vh;
-        min-height: 100dvh;
-        padding-top: calc(${bodyPadding.top} + env(safe-area-inset-top)) !important;
-        padding-right: calc(${bodyPadding.right} + env(safe-area-inset-right)) !important;
-        padding-bottom: calc(${bodyPadding.bottom} + env(safe-area-inset-bottom)) !important;
-        padding-left: calc(${bodyPadding.left} + env(safe-area-inset-left)) !important;
-      }
+  const viewport = findElements(document, (element) => element.tagName === "meta" && getAttribute(element, "name")?.toLowerCase() === "viewport")[0];
+  const viewportContent = viewport ? getAttribute(viewport, "content") : undefined;
+  if (!viewport) {
+    head.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">");
+  } else if (!/viewport-fit\s*=/i.test(viewportContent ?? "")) {
+    const content = viewportContent?.trim() ? `${viewportContent.trim()}, viewport-fit=cover` : "width=device-width, initial-scale=1, viewport-fit=cover";
+    const range = attributeRange(viewport, "content");
+    const startTag = viewport.sourceCodeLocation?.startTag;
+    if (range) {
+      edits.push({ start: range.start, end: range.end, text: `content="${escapeAttribute(content)}"` });
+    } else if (startTag) {
+      const insertAt = html.slice(startTag.startOffset, startTag.endOffset).endsWith("/>") ? startTag.endOffset - 2 : startTag.endOffset - 1;
+      edits.push({ start: insertAt, end: insertAt, text: ` content="${escapeAttribute(content)}"` });
+    }
+  }
 
-      body, button, input, select, textarea {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
-      }
+  const hasThemeColor = findElements(document, (element) => element.tagName === "meta" && getAttribute(element, "name")?.toLowerCase() === "theme-color").length > 0;
+  const themeColor = styles.backgroundColor ?? options.backgroundColor ?? options.launchBackgroundColor;
+  if (!hasThemeColor && themeColor) {
+    head.push(`<meta name="theme-color" content="${escapeAttribute(themeColor)}">`);
+  }
 
-      .icon,
-      .lock-indicator,
-      .lock-indicator-left,
-      [class*="emoji"],
-      [data-emoji],
-      [aria-label*="emoji"] {
-        font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif !important;
-      }
-
-      .forge-emoji {
-        display: inline;
-        width: 1em;
-        height: 1em;
-        vertical-align: -0.12em;
-      }
-
-      img.forge-emoji {
+  const css: string[] = [];
+  if (options.backgroundColor && !styles.hasBackground) {
+    css.push(`html { background: ${options.backgroundColor}; }`);
+  }
+  // A page that opts into viewport-fit=cover or reads the safe-area insets lays itself out
+  // around the notch already. Padding it again pushes content down and clips the bottom.
+  const handlesSafeArea = /viewport-fit\s*=\s*cover/i.test(viewportContent ?? "") || /(?:env|constant)\(\s*safe-area-inset-/i.test(html);
+  if (!handlesSafeArea) {
+    const padding = styles.bodyPadding;
+    css.push(`body {
+        padding-top: calc(${padding.top} + env(safe-area-inset-top)) !important;
+        padding-right: calc(${padding.right} + env(safe-area-inset-right)) !important;
+        padding-bottom: calc(${padding.bottom} + env(safe-area-inset-bottom)) !important;
+        padding-left: calc(${padding.left} + env(safe-area-inset-left)) !important;
+      }`);
+  }
+  css.push(`img.forge-emoji {
         display: inline-block;
         width: 1em;
         height: 1em;
         vertical-align: -0.12em;
-      }
-
-      #forge-startup-splash {
+      }`);
+  if (options.startupSplashUrl) {
+    css.push(`#forge-startup-splash {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
-        background-color: ${backgroundColor};
-        ${startupSplashImage}
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        background: ${options.launchBackgroundColor ?? options.backgroundColor ?? "#000000"} url("${options.startupSplashUrl}") center / cover no-repeat;
         pointer-events: none;
-        animation: forge-startup-splash-hide 1600ms ease 900ms forwards;
+        animation: forge-startup-splash-hide 400ms ease-out 250ms forwards;
       }
 
       @keyframes forge-startup-splash-hide {
@@ -114,40 +151,123 @@ export function rewriteHtmlForCapacitor(html: string, options: { backgroundColor
           visibility: hidden;
         }
       }
-    </style>
-`;
 
-  const withShell = safeHtml.includes("</head>")
-    ? safeHtml.replace("</head>", `${forgeShell}</head>`)
-    : `${forgeShell}${safeHtml}`;
+      @media (prefers-reduced-motion: reduce) {
+        #forge-startup-splash {
+          animation-duration: 1ms;
+        }
+      }`);
+  }
 
-  return options.startupSplashUrl ? injectStartupSplash(withShell) : withShell;
+  head.push(`<style id="forge-mobile-shell">
+      ${css.join("\n\n      ")}
+    </style>`);
+  const headInsert = headInsertionOffset(document);
+  edits.push({ start: headInsert, end: headInsert, text: `\n    ${head.join("\n    ")}\n` });
+
+  if (options.startupSplashUrl) {
+    const bodyInsert = bodyInsertionOffset(document, html);
+    edits.push({ start: bodyInsert, end: bodyInsert, text: "<div id=\"forge-startup-splash\" aria-hidden=\"true\"></div>" });
+  }
+
+  return applyEdits(html, edits);
 }
 
+/** The page's initial background color, from its html/body styles, as #rrggbb. */
 export function inferInitialBackgroundColor(html: string): string | undefined {
-  const bodyRule = html.match(/body\s*\{(?<body>[\s\S]*?)\}/i)?.groups?.body;
-  const background = bodyRule?.match(/background(?:-color)?\s*:\s*(?<value>[^;]+);/i)?.groups?.value;
-  return background?.match(/#[0-9A-Fa-f]{6}/)?.[0];
+  return readRootStyles(parseHtml(html), html).backgroundColor;
 }
 
-function inferBodyPadding(html: string): { top: string; right: string; bottom: string; left: string } {
-  const bodyRule = html.match(/body\s*\{(?<body>[\s\S]*?)\}/i)?.groups?.body;
-  const padding = bodyRule?.match(/padding\s*:\s*(?<value>[^;]+);/i)?.groups?.value?.trim();
-  if (!padding) {
-    return { top: "0px", right: "0px", bottom: "0px", left: "0px" };
+interface RootStyles {
+  hasBackground: boolean;
+  backgroundColor?: string;
+  bodyPadding: { top: string; right: string; bottom: string; left: string };
+}
+
+/**
+ * Reads the top-level rules that target html, :root and body from inline <style> elements
+ * and style attributes, in cascade order (later wins; style attributes last).
+ */
+function readRootStyles(document: HtmlDocument, html: string): RootStyles {
+  const bodyDeclarations: Array<{ name: string; value: string }> = [];
+  const htmlDeclarations: Array<{ name: string; value: string }> = [];
+  const variables = new Map<string, string>();
+
+  const collect = (declarations: Array<{ name: string; value: string }>, target: Array<{ name: string; value: string }>) => {
+    for (const declaration of declarations) {
+      if (declaration.name.startsWith("--")) variables.set(declaration.name, declaration.value);
+      target.push(declaration);
+    }
+  };
+
+  for (const style of findElements(document, (element) => element.tagName === "style" && isHtmlElement(element))) {
+    const range = textContentRange(style);
+    if (!range) continue;
+    for (const rule of topLevelRules(html.slice(range.start, range.end))) {
+      if (rule.selectors.some((selector) => selector === "html" || selector === ":root")) collect(rule.declarations, htmlDeclarations);
+      if (rule.selectors.some((selector) => selector === "body" || selector === "html body" || selector === "html > body")) collect(rule.declarations, bodyDeclarations);
+    }
   }
 
-  const parts = padding.split(/\s+/);
-  if (parts.length === 1) {
-    return { top: parts[0] ?? "0px", right: parts[0] ?? "0px", bottom: parts[0] ?? "0px", left: parts[0] ?? "0px" };
+  const htmlElement = findElement(document, "html");
+  const bodyElement = findElement(document, "body");
+  const inline = (element: HtmlElement | undefined) => {
+    const style = element ? getAttribute(element, "style") : undefined;
+    return style ? topLevelRules(`x{${style}}`)[0]?.declarations ?? [] : [];
+  };
+  collect(inline(htmlElement), htmlDeclarations);
+  collect(inline(bodyElement), bodyDeclarations);
+
+  const lastBackground = (declarations: Array<{ name: string; value: string }>) => (
+    declarations.filter((declaration) => declaration.name === "background" || declaration.name === "background-color").at(-1)?.value
+  );
+  const isPainted = (value: string | undefined) => Boolean(value && !/^(?:none|transparent|initial|unset|inherit)$/i.test(value.trim()));
+  const colorOf = (value: string | undefined) => (value ? firstCssColor(resolveCssVariables(value, variables)) : undefined);
+
+  const bodyBackground = lastBackground(bodyDeclarations);
+  const htmlBackground = lastBackground(htmlDeclarations);
+
+  return {
+    hasBackground: isPainted(bodyBackground) || isPainted(htmlBackground),
+    backgroundColor: colorOf(bodyBackground) ?? colorOf(htmlBackground),
+    bodyPadding: readPadding(bodyDeclarations)
+  };
+}
+
+function readPadding(declarations: Array<{ name: string; value: string }>): RootStyles["bodyPadding"] {
+  const padding = { top: "0px", right: "0px", bottom: "0px", left: "0px" };
+  for (const { name, value } of declarations) {
+    if (name === "padding") {
+      const parts = splitTopLevel(value, " ");
+      const [top, right = top, bottom = top, left = right] = parts;
+      if (top) Object.assign(padding, { top, right, bottom, left });
+    } else if (name === "padding-top" || name === "padding-right" || name === "padding-bottom" || name === "padding-left") {
+      padding[name.slice("padding-".length) as keyof typeof padding] = value;
+    }
   }
-  if (parts.length === 2) {
-    return { top: parts[0] ?? "0px", right: parts[1] ?? "0px", bottom: parts[0] ?? "0px", left: parts[1] ?? "0px" };
-  }
-  if (parts.length === 3) {
-    return { top: parts[0] ?? "0px", right: parts[1] ?? "0px", bottom: parts[2] ?? "0px", left: parts[1] ?? "0px" };
-  }
-  return { top: parts[0] ?? "0px", right: parts[1] ?? "0px", bottom: parts[2] ?? "0px", left: parts[3] ?? "0px" };
+  return padding;
+}
+
+/** Just before </head>, falling back sensibly when the source omits head tags. */
+function headInsertionOffset(document: HtmlDocument): number {
+  const head = findElement(document, "head");
+  const location = head?.sourceCodeLocation;
+  if (location?.endTag) return location.endTag.startOffset;
+  const lastChild = head ? [...childNodes(head)].reverse().find((child) => child.sourceCodeLocation) : undefined;
+  if (lastChild?.sourceCodeLocation) return lastChild.sourceCodeLocation.endOffset;
+  if (location?.startTag) return location.startTag.endOffset;
+  const htmlStart = findElement(document, "html")?.sourceCodeLocation?.startTag;
+  if (htmlStart) return htmlStart.endOffset;
+  const doctype = childNodes(document).find((node) => node.nodeName === "#documentType")?.sourceCodeLocation;
+  return doctype ? doctype.endOffset : 0;
+}
+
+function bodyInsertionOffset(document: HtmlDocument, html: string): number {
+  const body = findElement(document, "body");
+  const startTag = body?.sourceCodeLocation?.startTag;
+  if (startTag) return startTag.endOffset;
+  const firstChild = body ? childNodes(body).find((child) => child.sourceCodeLocation) : undefined;
+  return firstChild?.sourceCodeLocation?.startOffset ?? html.length;
 }
 
 async function copyStartupSplash(options: PackageHtmlOptions): Promise<string | undefined> {
@@ -160,58 +280,58 @@ async function copyStartupSplash(options: PackageHtmlOptions): Promise<string | 
   return splashFileName;
 }
 
-function injectStartupSplash(html: string): string {
-  const splash = `<div id="forge-startup-splash" aria-hidden="true"></div>`;
-  return html.includes("<body")
-    ? html.replace(/<body([^>]*)>/i, `<body$1>${splash}`)
-    : `${splash}${html}`;
-}
+// Elements whose text must not gain child elements: raw text (script, style...), escapable
+// raw text (title, textarea), and select-family elements where the parser drops <img>.
+const emojiSkipTags = new Set([
+  "script", "style", "title", "textarea", "noscript", "iframe", "noembed", "noframes", "xmp", "plaintext",
+  "option", "optgroup", "select", "datalist", "template"
+]);
 
+/**
+ * Replaces emoji in visible HTML text with local Twemoji images. Only real text nodes are
+ * touched, and their source is kept as written (entities included); everything else in the
+ * document, including scripts and attributes, is left byte for byte.
+ */
 export async function inlineEmojiImages(html: string): Promise<string> {
-  const protectedBlocks: string[] = [];
-  const protectedHtml = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, (block) => {
-    const token = `%%FORGE_PROTECTED_BLOCK_${protectedBlocks.length}%%`;
-    protectedBlocks.push(block);
-    return token;
+  const document = parseHtml(html);
+  const ranges: Array<{ start: number; end: number }> = [];
+
+  walk(document, (node) => {
+    if (isElement(node)) {
+      return isHtmlElement(node) && !emojiSkipTags.has(node.tagName);
+    }
+    if (node.nodeName === "#text" && node.sourceCodeLocation) {
+      ranges.push({ start: node.sourceCodeLocation.startOffset, end: node.sourceCodeLocation.endOffset });
+    }
+    return true;
   });
 
-  let replaced = "";
-  let cursor = 0;
-  const textNodeRegex = />([^<]+)</g;
-  for (const match of protectedHtml.matchAll(textNodeRegex)) {
-    const fullMatch = match[0];
-    const text = match[1] ?? "";
-    const index = match.index ?? 0;
-    replaced += protectedHtml.slice(cursor, index);
-    replaced += `>${await replaceEmojiText(text)}<`;
-    cursor = index + fullMatch.length;
+  const edits: SourceEdit[] = [];
+  for (const range of ranges) {
+    const text = html.slice(range.start, range.end);
+    const replaced = await replaceEmojiText(text);
+    if (replaced !== text) edits.push({ ...range, text: replaced });
   }
-  replaced += protectedHtml.slice(cursor);
-
-  return protectedBlocks.reduce((current, block, index) => {
-    return current.replace(`%%FORGE_PROTECTED_BLOCK_${index}%%`, block);
-  }, replaced);
+  return edits.length > 0 ? applyEdits(html, edits) : html;
 }
 
 async function replaceEmojiText(text: string): Promise<string> {
   let result = "";
   let cursor = 0;
-  const regex = emojiRegex();
-  for (const match of text.matchAll(regex)) {
+  for (const match of text.matchAll(emojiRegex())) {
     const emoji = match[0];
     const index = match.index ?? 0;
-    result += escapeHtml(text.slice(cursor, index));
+    result += text.slice(cursor, index);
     result += await renderEmojiImage(emoji);
     cursor = index + emoji.length;
   }
-  result += escapeHtml(text.slice(cursor));
-  return result;
+  return result + text.slice(cursor);
 }
 
 async function renderEmojiImage(emoji: string): Promise<string> {
   const dataUri = await getEmojiDataUri(emoji);
-  if (!dataUri) return escapeHtml(emoji);
-  return `<img class="forge-emoji" alt="${escapeHtmlAttribute(emoji)}" role="img" src="${dataUri}">`;
+  if (!dataUri) return emoji;
+  return `<img class="forge-emoji" alt="${escapeAttribute(emoji)}" role="img" src="${dataUri}">`;
 }
 
 async function getEmojiDataUri(emoji: string): Promise<string | undefined> {
@@ -244,19 +364,11 @@ function getEmojiAssetNames(emoji: string): string[] {
   ].filter(Boolean))];
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
-function escapeHtmlAttribute(value: string): string {
-  return escapeHtml(value).replaceAll('"', "&quot;");
-}
-
 export async function validateInput(input: string): Promise<void> {
   if (!(await pathExists(input))) {
-    throw new Error(`Input does not exist: ${input}`);
+    throw new ForgeError(`Input does not exist: ${input}`, {
+      code: "INPUT_NOT_FOUND",
+      suggestion: "Pass the web app's HTML file, or the folder with its index.html (for example a build's dist folder), with --input or as the first argument."
+    });
   }
 }

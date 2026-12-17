@@ -1,18 +1,22 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { addAndroid, buildAndroid } from "@kaitoi/forge-platform-android";
-import { addIos, buildIosProject } from "@kaitoi/forge-platform-ios";
-import { createCapacitorProjectTemplate } from "@kaitoi/forge-templates";
+import { addIos, buildIosProject, getIosProjectFile } from "@kaitoi/forge-platform-ios";
+import { capacitorConfigFileName, createCapacitorProjectTemplate } from "@kaitoi/forge-templates";
 import {
   copyDir,
   emptyDir,
   ensureDir,
+  ForgeError,
   hashPath,
   hashText,
+  installProjectDependencies,
+  isDirectory,
   pathExists,
   readTextFile,
   run,
+  toErrorMessage,
   writeTextFile,
   type BuildOptions,
   type CommandContext,
@@ -20,25 +24,46 @@ import {
   type NativeArtifact
 } from "@kaitoi/forge-shared";
 import { generateNativeAssets, inferIconBackground, prepareAssets } from "./assets.js";
-import { inferInitialBackgroundColor, packageHtmlApp, validateInput } from "./html.js";
+import { inferInitialBackgroundColor, inspectLocalAssets, packageHtmlApp, validateInput, type PackageHtmlResult } from "./html.js";
 import { applyNativeProjectSettings } from "./native-labels.js";
+
+/** Bump when the generated project layout changes, so older cache entries aren't reused. */
+const cacheVersion = "3";
+/** Cache entries kept per output directory. Each holds a full Capacitor project (~100 MB). */
+const cacheEntriesToKeep = 3;
 
 export interface BuildResult {
   projectDir: string;
   artifacts: NativeArtifact[];
   cacheHit: boolean;
+  warnings: string[];
+}
+
+export interface RuntimeConfig {
+  /** The config, with capacitor.backgroundColor resolved to the launch screen color. */
+  config: ForgeConfig;
+  /** The background set in config, if any. Painted only on pages without their own. */
+  explicitBackgroundColor?: string;
+}
+
+export interface PreparedProject {
+  projectDir: string;
+  runtime: RuntimeConfig;
+  warnings: string[];
 }
 
 export async function buildApp(config: ForgeConfig, context: CommandContext, options: BuildOptions = {}): Promise<BuildResult> {
   await validateInput(config.input);
-  const resolvedConfig = await resolveRuntimeConfig(config);
-  await ensureDir(resolvedConfig.output);
+  const runtime = await resolveRuntimeConfig(config);
+  const resolved = runtime.config;
+  await ensureDir(resolved.output);
 
-  const cacheDir = path.join(resolvedConfig.output, ".forge-cache");
-  const inputHash = await hashPath(resolvedConfig.input);
-  const configHash = hashText(JSON.stringify(resolvedConfig));
-  const buildHash = hashText(`${inputHash}:${configHash}`).slice(0, 16);
-  const projectDir = options.incremental !== false
+  const local = await inspectLocalAssets(resolved.input);
+  const warnings = [...local.warnings];
+  const cacheDir = path.join(resolved.output, ".forge-cache");
+  const buildHash = (await computeBuildHash(runtime, local.localFiles)).slice(0, 16);
+  const incremental = options.incremental !== false;
+  const projectDir = incremental
     ? path.join(cacheDir, buildHash, "capacitor")
     : await mkdtemp(path.join(os.tmpdir(), "kaitoi-forge-"));
 
@@ -50,99 +75,141 @@ export async function buildApp(config: ForgeConfig, context: CommandContext, opt
   const cacheHit = await pathExists(cacheMarker);
   if (!cacheHit) {
     await emptyDir(projectDir);
-    await createCapacitorProjectTemplate({ config: resolvedConfig, targetDir: projectDir });
-    await prepareAssets(resolvedConfig, projectDir);
-    await packageHtmlApp({
-      input: resolvedConfig.input,
-      backgroundColor: resolvedConfig.capacitor.backgroundColor,
-      webDir: path.join(projectDir, "www"),
-      startupSplash: path.join(projectDir, "assets", "splash.png")
-    });
-    await writeTextFile(cacheMarker, `${buildHash}\n`);
+    await createCapacitorProjectTemplate({ config: resolved, targetDir: projectDir });
+    await prepareAssets(resolved, projectDir);
+    await packageWebApp(runtime, projectDir);
   }
 
   if (!context.dryRun) {
-    await run("pnpm", ["install", "--frozen-lockfile=false"], { cwd: projectDir });
-    await addPlatforms(resolvedConfig, projectDir);
-    await run("pnpm", ["exec", "cap", "sync"], { cwd: projectDir });
-    await applyNativeProjectSettings(resolvedConfig, projectDir);
-    await tryGenerateAssets(projectDir, context.verbose);
+    await installProjectDependencies(projectDir);
+    await addPlatforms(resolved, projectDir);
+    await run("cap", ["sync"], { cwd: projectDir });
+    await applyNativeProjectSettings(resolved, projectDir);
+    warnings.push(...await tryGenerateAssets(projectDir));
   }
+  // Written only once the native project is set up, so a failed build is regenerated next
+  // time instead of being reused. Rewriting it on every build also marks the entry as recent.
+  await writeTextFile(cacheMarker, `${buildHash}\n`);
 
   const artifacts: NativeArtifact[] = [];
   if (!options.skipNativeBuild && !context.dryRun) {
-    if (resolvedConfig.platforms.includes("android")) {
+    if (resolved.platforms.includes("android")) {
       artifacts.push(...await buildAndroid(projectDir, Boolean(options.release)));
     }
-    if (resolvedConfig.platforms.includes("ios")) {
-      artifacts.push(...await buildIosProject(projectDir));
+    if (resolved.platforms.includes("ios")) {
+      artifacts.push(...await buildIosProject(projectDir, Boolean(options.release)));
     }
   } else {
-    for (const platform of resolvedConfig.platforms) {
+    for (const platform of resolved.platforms) {
       artifacts.push({
         platform,
         type: "project",
-        path: path.join(projectDir, platform === "ios" ? "ios" : "android")
+        path: platform === "ios" ? await getIosProjectFile(projectDir) : path.join(projectDir, "android")
       });
     }
   }
 
-  await copyBuildMetadata(resolvedConfig, projectDir);
-  return { projectDir, artifacts, cacheHit };
+  await copyBuildMetadata(resolved, projectDir);
+  if (incremental) {
+    await pruneCache(cacheDir, path.dirname(projectDir));
+  }
+  return { projectDir, artifacts, cacheHit, warnings };
 }
 
-export async function prepareNativeProject(config: ForgeConfig, context: CommandContext, targetDir: string): Promise<string> {
+export async function prepareNativeProject(
+  config: ForgeConfig,
+  context: CommandContext,
+  targetDir: string,
+  options: { cleartext?: boolean } = {}
+): Promise<PreparedProject> {
   await validateInput(config.input);
-  const resolvedConfig = await resolveRuntimeConfig(config);
+  const runtime = await resolveRuntimeConfig(config);
   await emptyDir(targetDir);
-  await createCapacitorProjectTemplate({ config: resolvedConfig, targetDir });
-  await prepareAssets(resolvedConfig, targetDir);
-  await packageHtmlApp({
-    input: resolvedConfig.input,
-    backgroundColor: resolvedConfig.capacitor.backgroundColor,
-    webDir: path.join(targetDir, "www"),
-    startupSplash: path.join(targetDir, "assets", "splash.png")
-  });
+  await createCapacitorProjectTemplate({ config: runtime.config, targetDir, cleartext: options.cleartext });
+  await prepareAssets(runtime.config, targetDir);
+  const packaged = await packageWebApp(runtime, targetDir);
+  const warnings = [...packaged.warnings];
   if (!context.dryRun) {
-    await run("pnpm", ["install", "--frozen-lockfile=false"], { cwd: targetDir });
-    await addPlatforms(resolvedConfig, targetDir);
-    await run("pnpm", ["exec", "cap", "copy"], { cwd: targetDir });
-    await applyNativeProjectSettings(resolvedConfig, targetDir);
-    await tryGenerateAssets(targetDir, context.verbose);
+    await installProjectDependencies(targetDir);
+    await addPlatforms(runtime.config, targetDir);
+    await run("cap", ["sync"], { cwd: targetDir });
+    await applyNativeProjectSettings(runtime.config, targetDir);
+    warnings.push(...await tryGenerateAssets(targetDir));
   }
-  return targetDir;
+  return { projectDir: targetDir, runtime, warnings };
 }
 
-async function resolveRuntimeConfig(config: ForgeConfig): Promise<ForgeConfig> {
-  if (config.capacitor.backgroundColor.toLowerCase() !== "#000000") {
-    return config;
-  }
+/** Writes the packaged web app into a project's www directory. */
+export async function packageWebApp(runtime: RuntimeConfig, projectDir: string): Promise<PackageHtmlResult> {
+  return packageHtmlApp({
+    input: runtime.config.input,
+    webDir: path.join(projectDir, "www"),
+    startupSplash: path.join(projectDir, "assets", "splash.png"),
+    backgroundColor: runtime.explicitBackgroundColor,
+    launchBackgroundColor: runtime.config.capacitor.backgroundColor
+  });
+}
 
-  if (config.assets.icon && await pathExists(config.assets.icon)) {
-    const backgroundColor = await inferIconBackground(config.assets.icon, config.capacitor.backgroundColor);
-    return {
-      ...config,
-      capacitor: {
-        ...config.capacitor,
-        backgroundColor
-      }
-    };
-  }
+/**
+ * The launch screen uses the configured color, else the icon's background (so it matches the
+ * generated splash), else the page's own background. The page itself is only repainted when
+ * the config sets a color and the page has none.
+ */
+export async function resolveRuntimeConfig(config: ForgeConfig): Promise<RuntimeConfig> {
+  const explicit = config.capacitor.backgroundColor;
+  const launchBackgroundColor = explicit
+    ?? (config.assets.icon && await pathExists(config.assets.icon) ? await inferIconBackground(config.assets.icon) : undefined)
+    ?? await inferPageBackground(config.input)
+    ?? "#ffffff";
 
+  return {
+    config: { ...config, capacitor: { ...config.capacitor, backgroundColor: launchBackgroundColor } },
+    explicitBackgroundColor: explicit
+  };
+}
+
+async function inferPageBackground(input: string): Promise<string | undefined> {
   try {
-    const html = await readTextFile(config.input);
-    const backgroundColor = inferInitialBackgroundColor(html);
-    if (!backgroundColor) return config;
-    return {
-      ...config,
-      capacitor: {
-        ...config.capacitor,
-        backgroundColor
-      }
-    };
+    const htmlFile = await isDirectory(input) ? path.join(input, "index.html") : input;
+    return inferInitialBackgroundColor(await readTextFile(htmlFile));
   } catch {
-    return config;
+    return undefined;
   }
+}
+
+/**
+ * The platform list isn't part of the hash: a missing platform is added to the cached project,
+ * so `build` for both platforms and `preview --platform ios` share one project.
+ */
+async function computeBuildHash(runtime: RuntimeConfig, localFiles: string[]): Promise<string> {
+  const { config } = runtime;
+  const parts = [
+    `cache:${cacheVersion}`,
+    `config:${JSON.stringify({ ...runtime, config: { ...config, platforms: undefined } })}`,
+    `input:${await hashPath(config.input)}`
+  ];
+  for (const asset of [config.assets.icon, config.assets.splash, config.assets.splashDark]) {
+    if (asset && await pathExists(asset)) parts.push(`asset:${asset}:${await hashPath(asset)}`);
+  }
+  for (const file of [...localFiles].sort()) {
+    parts.push(`local:${file}:${await hashPath(file)}`);
+  }
+  return hashText(parts.join("\n"));
+}
+
+async function pruneCache(cacheDir: string, current: string): Promise<void> {
+  const entries = await readdir(cacheDir, { withFileTypes: true }).catch(() => []);
+  const dated = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
+    const dir = path.join(cacheDir, entry.name);
+    const marker = path.join(dir, "capacitor", ".forge-build-hash");
+    const time = await stat(marker).then((info) => info.mtimeMs, () => stat(dir).then((info) => info.mtimeMs, () => 0));
+    return { dir, time };
+  }));
+  const stale = dated
+    .filter((entry) => entry.dir !== current)
+    .sort((a, b) => b.time - a.time)
+    .slice(cacheEntriesToKeep - 1);
+  await Promise.all(stale.map((entry) => rm(entry.dir, { recursive: true, force: true, maxRetries: 3 })));
 }
 
 async function addPlatforms(config: ForgeConfig, projectDir: string): Promise<void> {
@@ -152,11 +219,17 @@ async function addPlatforms(config: ForgeConfig, projectDir: string): Promise<vo
   }));
 }
 
-async function tryGenerateAssets(projectDir: string, verbose = false): Promise<void> {
+async function tryGenerateAssets(projectDir: string): Promise<string[]> {
+  const assetsDir = path.join(projectDir, "assets");
+  const sources = await readdir(assetsDir).catch(() => [] as string[]);
+  if (!sources.some((name) => /^(?:icon|splash)(?:-dark)?\./.test(name))) return [];
+
   try {
     await generateNativeAssets(projectDir);
+    return [];
   } catch (error) {
-    if (verbose) throw error;
+    const detail = error instanceof ForgeError && error.suggestion ? `\n${error.suggestion}` : "";
+    return [`Couldn't generate native icons and splash screens, so the app uses Capacitor's defaults. ${toErrorMessage(error)}${detail}`];
   }
 }
 
@@ -164,5 +237,6 @@ async function copyBuildMetadata(config: ForgeConfig, projectDir: string): Promi
   const metadataDir = path.join(config.output, "metadata");
   await ensureDir(metadataDir);
   await writeTextFile(path.join(metadataDir, "last-project.txt"), `${projectDir}\n`);
-  await copyDir(path.join(projectDir, "capacitor.config.ts"), path.join(metadataDir, "capacitor.config.ts"));
+  await rm(path.join(metadataDir, "capacitor.config.ts"), { force: true });
+  await copyDir(path.join(projectDir, capacitorConfigFileName), path.join(metadataDir, capacitorConfigFileName));
 }

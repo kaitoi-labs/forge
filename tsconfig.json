@@ -9,12 +9,12 @@
     "vitest.config.ts",
     "eslint.config.js"
   ],
+  "exclude": ["tests/fixtures/**"],
   "references": [
     { "path": "./packages/shared" },
     { "path": "./packages/platform-android" },
     { "path": "./packages/platform-ios" },
     { "path": "./packages/templates" },
-    { "path": "./packages/core" },
-    { "path": "./packages/cli" }
+    { "path": "./packages/core" }
   ]
 }
