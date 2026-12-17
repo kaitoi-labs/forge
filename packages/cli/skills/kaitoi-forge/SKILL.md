@@ -24,6 +24,10 @@ Use `npx kaitoi-forge <command>`. In a project that has `kaitoi-forge` installed
 (`npm install -D kaitoi-forge`), `npx forge <command>` works too. Without that install,
 `npx forge` would fetch an unrelated package called `forge`, so spell out `kaitoi-forge`.
 
+Recent npm versions warn during install that `sharp`'s install script was skipped. That's
+expected and harmless; don't approve scripts or rebuild anything for it (see
+[references/troubleshooting.md](references/troubleshooting.md#npm-warns-about-install-scripts)).
+
 Pass `--json` to every command. The result then arrives as a single JSON object on stdout,
 and progress goes to stderr:
 

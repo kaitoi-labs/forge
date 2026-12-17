@@ -12,6 +12,8 @@ npm install -D kaitoi-forge
 
 Then run it with `npx forge <command>` (or `npx kaitoi-forge <command>` without installing). Forge needs Node.js 22 or newer, Xcode for iOS (macOS only), and the Android SDK with JDK 17+ for Android. `npx forge doctor` checks all of it.
 
+Recent npm versions may end the install with a warning that the install script of `sharp` was skipped. Nothing is broken: sharp, which Forge uses for icons and splash screens, comes with prebuilt binaries for macOS, Linux and Windows, and its script is only needed to compile it from source. To silence the warning, run `npm install-scripts deny sharp`.
+
 ## Quick start
 
 ```sh
