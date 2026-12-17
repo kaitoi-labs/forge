@@ -18,11 +18,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jacobo-kaitoi/kaitoi-forge.git",
+    "url": "git+https://github.com/kaitoi-labs/kaitoi-forge.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/jacobo-kaitoi/kaitoi-forge#readme",
-  "bugs": "https://github.com/jacobo-kaitoi/kaitoi-forge/issues",
+  "homepage": "https://github.com/kaitoi-labs/kaitoi-forge#readme",
+  "bugs": "https://github.com/kaitoi-labs/kaitoi-forge/issues",
   "type": "module",
   "engines": {
     "node": ">=22.0"
