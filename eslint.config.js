@@ -5,7 +5,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/output/**", "**/.forge-cache/**"],
+    ignores: ["**/dist/**", "**/node_modules/**", "**/output/**", "**/.forge-cache/**", "tests/fixtures/**"],
   },
   {
     files: ["**/*.ts"],

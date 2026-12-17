@@ -21,7 +21,7 @@ export async function prepareAssets(config: ForgeConfig, projectDir: string): Pr
       icon: copiedIcon,
       output: path.join(assetsDir, "splash.png"),
       appName: config.appName,
-      fallbackColor: config.capacitor.backgroundColor
+      fallbackColor: config.capacitor.backgroundColor ?? "#000000"
     });
   }
   if (config.assets.splashDark && await pathExists(config.assets.splashDark)) {
@@ -32,11 +32,11 @@ export async function prepareAssets(config: ForgeConfig, projectDir: string): Pr
 }
 
 export async function generateNativeAssets(projectDir: string): Promise<void> {
-  await run("pnpm", ["exec", "capacitor-assets", "generate"], { cwd: projectDir });
+  await run("capacitor-assets", ["generate"], { cwd: projectDir });
 }
 
 export async function generateSplashFromIcon(options: { icon: string; output: string; appName: string; fallbackColor: string }): Promise<void> {
-  const background = await inferIconBackground(options.icon, options.fallbackColor);
+  const background = (await inferIconBackground(options.icon)) ?? options.fallbackColor;
   const iconPng = await sharp(options.icon)
     .resize(iconSize, iconSize, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
@@ -51,7 +51,8 @@ export async function generateSplashFromIcon(options: { icon: string; output: st
   await sharp(Buffer.from(svg)).png().toFile(options.output);
 }
 
-export async function inferIconBackground(icon: string, fallbackColor: string): Promise<string> {
+/** Average color of the icon's opaque edge pixels, or the fallback when it can't tell. */
+export async function inferIconBackground(icon: string, fallbackColor?: string): Promise<string | undefined> {
   try {
     const image = sharp(icon).resize(96, 96, { fit: "cover" }).ensureAlpha();
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });

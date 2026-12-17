@@ -22,7 +22,7 @@ export const forgeConfigSchema = z.object({
   appName: z.string().min(1),
   appDisplayName: z.string().min(1).optional(),
   theme: nativeThemeSchema.default("system"),
-  input: z.string().default("./dist/index.html"),
+  input: z.string().default("./dist"),
   output: z.string().default("./build"),
   platforms: z.array(platformSchema).min(1).default(["ios", "android"]),
   assets: z.object({
@@ -31,10 +31,11 @@ export const forgeConfigSchema = z.object({
     splashDark: z.string().optional()
   }).default({}),
   capacitor: z.object({
-    backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#000000"),
+    // Optional on purpose: when unset, Forge uses the icon's background for the launch
+    // screen and leaves the page's own background alone.
+    backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "backgroundColor must be a 6-digit hex color, for example #1d1d1f").optional(),
     allowNavigation: z.array(z.string()).default([])
   }).default({
-    backgroundColor: "#000000",
     allowNavigation: []
   }),
   plugins: pluginCapabilitySchema.default({})
@@ -65,12 +66,20 @@ export interface DevOptions {
   platform?: ForgePlatform;
   liveReload?: boolean;
   devServer?: string;
+  host?: string;
+  port?: number;
+  /** Device or simulator id for `cap run --target`. Without it, Capacitor asks. */
+  target?: string;
 }
 
 export interface DoctorCheck {
   id: string;
   label: string;
   ok: boolean;
+  /** Optional checks report missing tools without counting as a problem. */
+  optional?: boolean;
+  /** The platforms that need this check to pass. Unset means every platform. */
+  platforms?: ForgePlatform[];
   version?: string;
   message?: string;
   suggestion?: string;
@@ -78,6 +87,6 @@ export interface DoctorCheck {
 
 export interface NativeArtifact {
   platform: ForgePlatform;
-  type: "project" | "apk" | "aab" | "ipa";
+  type: "project" | "apk" | "aab" | "app";
   path: string;
 }

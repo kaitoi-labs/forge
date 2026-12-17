@@ -1,9 +1,25 @@
 import path from "node:path";
-import { copyDir, ensureDir, writeTextFile, type ForgeConfig } from "@kaitoi/forge-shared";
+import {
+  capacitorAssetsVersion,
+  capacitorVersion,
+  copyDir,
+  ensureDir,
+  getEnabledPlugins,
+  writeTextFile,
+  type ForgeConfig
+} from "@kaitoi/forge-shared";
+
+/**
+ * JSON rather than capacitor.config.ts: the Capacitor CLI needs TypeScript installed to read
+ * a .ts config, and generated projects live outside any repo that would provide it.
+ */
+export const capacitorConfigFileName = "capacitor.config.json";
 
 export interface TemplateOptions {
   config: ForgeConfig;
   targetDir: string;
+  /** Allow plain-http loads, which live reload needs on Android. Dev projects only. */
+  cleartext?: boolean;
 }
 
 export async function createCapacitorProjectTemplate(options: TemplateOptions): Promise<void> {
@@ -12,12 +28,12 @@ export async function createCapacitorProjectTemplate(options: TemplateOptions): 
   await ensureDir(path.join(targetDir, "assets"));
 
   const dependencies = {
-    "@capacitor/android": "^8.3.3",
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.3.3",
-    "@capacitor/core": "^8.3.3",
-    "@capacitor/ios": "^8.3.3",
-    ...Object.fromEntries(getEnabledPluginPackages(config).map((name) => [name, "latest"]))
+    "@capacitor/android": capacitorVersion,
+    "@capacitor/assets": capacitorAssetsVersion,
+    "@capacitor/cli": capacitorVersion,
+    "@capacitor/core": capacitorVersion,
+    "@capacitor/ios": capacitorVersion,
+    ...Object.fromEntries(getEnabledPlugins(config.plugins).map((plugin) => [plugin.packageName, plugin.version]))
   };
 
   await writeTextFile(path.join(targetDir, "package.json"), `${JSON.stringify({
@@ -33,7 +49,7 @@ export async function createCapacitorProjectTemplate(options: TemplateOptions): 
     dependencies
   }, null, 2)}\n`);
 
-  await writeTextFile(path.join(targetDir, "capacitor.config.ts"), renderCapacitorConfig(config));
+  await writeTextFile(path.join(targetDir, capacitorConfigFileName), renderCapacitorConfig(config, { cleartext: options.cleartext }));
   await writeTextFile(path.join(targetDir, "pnpm-workspace.yaml"), "allowBuilds:\n  sharp: true\n");
   await writeTextFile(path.join(targetDir, ".gitignore"), "node_modules\nandroid\nios\n");
 }
@@ -42,42 +58,20 @@ export async function copyCustomTemplate(templateDir: string, targetDir: string)
   await copyDir(templateDir, targetDir);
 }
 
-export function renderCapacitorConfig(config: ForgeConfig): string {
-  return `import type { CapacitorConfig } from "@capacitor/cli";
-
-const config: CapacitorConfig = {
-  appId: ${JSON.stringify(config.appId)},
-  appName: ${JSON.stringify(config.appName)},
-  webDir: "www",
-  bundledWebRuntime: false,
-  backgroundColor: ${JSON.stringify(config.capacitor.backgroundColor)},
-  server: {
-    androidScheme: "https",
-    cleartext: false,
-    allowNavigation: ${JSON.stringify(config.capacitor.allowNavigation)}
-  }
-};
-
-export default config;
-`;
+export function renderCapacitorConfig(config: ForgeConfig, options: { cleartext?: boolean } = {}): string {
+  return `${JSON.stringify({
+    appId: config.appId,
+    appName: config.appName,
+    webDir: "www",
+    ...(config.capacitor.backgroundColor ? { backgroundColor: config.capacitor.backgroundColor } : {}),
+    server: {
+      androidScheme: "https",
+      cleartext: Boolean(options.cleartext),
+      allowNavigation: config.capacitor.allowNavigation
+    }
+  }, null, 2)}\n`;
 }
 
 function toPackageName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "kaitoi-forge-app";
-}
-
-function getEnabledPluginPackages(config: ForgeConfig): string[] {
-  const plugins = config.plugins;
-  const registry = {
-    camera: "@capacitor/camera",
-    filesystem: "@capacitor/filesystem",
-    notifications: "@capacitor/local-notifications",
-    haptics: "@capacitor/haptics",
-    share: "@capacitor/share",
-    biometrics: "@capawesome-team/capacitor-native-biometric"
-  } as const;
-
-  return Object.entries(registry)
-    .filter(([capability]) => Boolean(plugins[capability as keyof typeof registry]))
-    .map(([, packageName]) => packageName);
 }

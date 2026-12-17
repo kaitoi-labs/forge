@@ -1,22 +1,12 @@
-import ora from "ora";
 import type { Command } from "commander";
-import { buildApp, createConfig, hasConfig, loadConfig } from "@kaitoi/forge-core";
-import type { ForgeConfigInput, ForgePlatform, NativeTheme } from "@kaitoi/forge-shared";
-import { getContext, getLogger } from "../context.js";
+import type { NativeArtifact } from "@kaitoi/forge-shared";
+import { build } from "../api.js";
+import { createSpinner, getContext, getLogger, printJson } from "../context.js";
+import { addConfigOptions, collectValues, configOptionsFrom, parsePlatforms, type ConfigFlags } from "../options.js";
 
-interface BuildCommandOptions {
-  config: string;
-  appName?: string;
-  displayName?: string;
-  appId?: string;
-  theme?: NativeTheme;
-  input?: string;
-  output?: string;
+export interface BuildCommandOptions extends ConfigFlags {
   platform?: string[];
   platforms?: string;
-  icon?: string;
-  splash?: string;
-  splashDark?: string;
   clean?: boolean;
   incremental?: boolean;
   release?: boolean;
@@ -24,103 +14,50 @@ interface BuildCommandOptions {
 }
 
 export function registerBuildCommand(program: Command): void {
-  program.command("build")
-    .description("Build native iOS and Android projects from local HTML.")
-    .argument("[input]", "HTML file or static directory to package")
-    .option("-c, --config <path>", "Config file", "forge.config.ts")
-    .option("--app-name <name>", "Application display name")
-    .option("--display-name <name>", "Short home-screen name")
-    .option("--app-id <id>", "Native bundle id, for example io.kaitoi.myapp")
-    .option("--theme <mode>", "Native color scheme: system, light, or dark", "system")
-    .option("--input <path>", "Override input")
-    .option("--output <path>", "Override output")
-    .option("--platform <name>", "Platform to build: ios or android. Can be repeated.", collectPlatform, [])
+  addConfigOptions(program.command("build")
+    .description("Build native iOS and Android apps from a web app."))
+    .option("--platform <name>", "Platform to build: ios or android. Can be repeated. (default: both)", collectValues, [])
     .option("--platforms <items>", "Comma-separated platforms: ios,android")
-    .option("--icon <path>", "Source app icon PNG or SVG")
-    .option("--splash <path>", "Source splash image PNG or SVG")
-    .option("--splash-dark <path>", "Dark-mode splash image PNG or SVG")
-    .option("--clean", "Clear Forge cache before building")
-    .option("--no-incremental", "Disable incremental cache reuse")
+    .option("--clean", "Clear Forge's cache before building")
+    .option("--no-incremental", "Build in a fresh project instead of reusing the cache")
     .option("--release", "Build release artifacts where supported")
-    .option("--skip-native-build", "Generate/sync native projects without compiling")
-    .action(async (input: string | undefined, options: BuildCommandOptions, command) => {
+    .option("--skip-native-build", "Generate the native projects without compiling them")
+    .action(async (input: string | undefined, options: BuildCommandOptions, command: Command) => {
       const context = getContext(command);
       const logger = getLogger(command);
-      const spinner = ora("Preparing build").start();
-      const overrides = createOverrides(input, options);
-      const config = await hasConfig(context.cwd, options.config)
-        ? await loadConfig({ cwd: context.cwd, configFile: options.config, overrides })
-        : createConfig(createInlineConfig(input, options), context.cwd);
-      spinner.text = "Generating Capacitor project";
-      const result = await buildApp(config, context, options);
+      const spinner = createSpinner(context, options.skipNativeBuild ? "Generating native projects" : "Generating and compiling native projects").start();
+      let result;
+      try {
+        result = await build({
+          ...configOptionsFrom(context, input, options, parsePlatforms([...(options.platform ?? []), options.platforms])),
+          clean: options.clean,
+          incremental: options.incremental,
+          release: options.release,
+          skipNativeBuild: options.skipNativeBuild
+        });
+      } catch (error) {
+        spinner.fail("Build failed");
+        throw error;
+      }
+
+      if (context.json) {
+        printJson({ command: "build", ...result });
+        return;
+      }
       spinner.succeed(result.cacheHit ? "Reused cached native project" : "Generated native project");
-      logger.info(`Project cache: ${result.projectDir}`);
+      for (const warning of result.warnings) logger.warn(warning);
+      logger.info(`Project: ${result.projectDir}`);
       for (const artifact of result.artifacts) {
-        logger.success(`${artifact.platform} ${artifact.type}: ${artifact.path}`);
+        logger.success(`${artifact.platform} ${describeArtifact(artifact.type)}: ${artifact.path}`);
       }
       if (options.skipNativeBuild) {
-        logger.detail("Native compilation was skipped. Open the generated ios/android project in Xcode or Android Studio to run it.");
+        logger.info("Native compilation was skipped. Open the projects above in Xcode or Android Studio to run them.");
       }
     });
 }
 
-function createOverrides(input: string | undefined, options: BuildCommandOptions): Partial<ForgeConfigInput> & { platforms?: ForgePlatform[] } {
-  return {
-    appName: options.appName,
-    appDisplayName: options.displayName,
-    appId: options.appId,
-    theme: options.theme,
-    input: input ?? options.input,
-    output: options.output,
-    platforms: parsePlatforms(options),
-    assets: {
-      icon: options.icon,
-      splash: options.splash,
-      splashDark: options.splashDark
-    }
-  };
-}
-
-function createInlineConfig(input: string | undefined, options: BuildCommandOptions): ForgeConfigInput {
-  const appName = options.appName ?? "Kaitoi App";
-  return {
-    appId: options.appId ?? deriveAppId(appName),
-    appName,
-    appDisplayName: options.displayName,
-    theme: options.theme ?? "system",
-    input: input ?? options.input ?? "./dist/index.html",
-    output: options.output ?? "./build",
-    platforms: parsePlatforms(options) ?? ["ios", "android"],
-    assets: {
-      icon: options.icon,
-      splash: options.splash,
-      splashDark: options.splashDark
-    }
-  };
-}
-
-function collectPlatform(value: string, previous: string[]): string[] {
-  return [...previous, value];
-}
-
-function parsePlatforms(options: Pick<BuildCommandOptions, "platform" | "platforms">): ForgePlatform[] | undefined {
-  const values = [
-    ...(options.platform ?? []),
-    ...(options.platforms ? [options.platforms] : [])
-  ]
-    .flatMap((item) => item.split(","))
-    .map((item) => item.trim())
-    .filter(Boolean);
-
-  return values.length > 0 ? values as ForgePlatform[] : undefined;
-}
-
-function deriveAppId(appName: string): string {
-  const slug = appName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ".")
-    .replace(/^\.+|\.+$/g, "")
-    .replace(/\.+/g, ".");
-  const safeSlug = /^[a-z]/.test(slug) ? slug : `app.${slug || "kaitoi"}`;
-  return `io.kaitoi.${safeSlug}`;
+function describeArtifact(type: NativeArtifact["type"]): string {
+  if (type === "project") return "project";
+  if (type === "app") return "Simulator app";
+  return type.toUpperCase();
 }

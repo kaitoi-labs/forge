@@ -1,19 +1,39 @@
 import os from "node:os";
-import path from "node:path";
-import { pathExists, probe, type CommandProbeResult, type DoctorCheck } from "@kaitoi/forge-shared";
+import { androidSdkTool, findAndroidSdk } from "@kaitoi/forge-platform-android";
+import { detectPackageManager, pathExists, probe, type CommandProbeResult, type DoctorCheck, type ForgePlatform } from "@kaitoi/forge-shared";
 
 export interface DoctorOptions {
-  cwd?: string;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
+  homeDir?: string;
   run?: (command: string, args: string[]) => Promise<CommandProbeResult | undefined>;
 }
 
+export interface DoctorReport {
+  /** Whether this machine has what each platform needs, and the labels of the checks that failed. */
+  platforms: Record<ForgePlatform, { ready: boolean; missing: string[] }>;
+  checks: DoctorCheck[];
+}
+
+/** Groups the checks by platform. Optional checks never make a platform unready. */
+export function summarizeDoctor(checks: DoctorCheck[]): DoctorReport {
+  const platforms = Object.fromEntries((["ios", "android"] as const).map((platform) => {
+    const missing = checks
+      .filter((check) => !check.ok && !check.optional && (!check.platforms || check.platforms.includes(platform)))
+      .map((check) => check.label);
+    return [platform, { ready: missing.length === 0, missing }];
+  })) as DoctorReport["platforms"];
+  return { platforms, checks };
+}
+
+// Capacitor itself isn't checked: Forge installs it inside every generated project.
 export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorCheck[]> {
   const env = options.env ?? process.env;
   const platform = options.platform ?? os.platform();
   const run = options.run ?? ((command, args) => probe(command, args));
-  const cwd = options.cwd ?? process.cwd();
+  const homeDir = options.homeDir ?? os.homedir();
+  const packageManager = detectPackageManager(env);
+  const sdk = await findAndroidSdk({ env, platform, homeDir });
 
   const checks = await Promise.all([
     checkVersion({
@@ -26,11 +46,13 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorChec
       run
     }),
     checkVersion({
-      id: "pnpm",
-      label: "pnpm",
-      command: "pnpm",
+      id: "package-manager",
+      label: packageManager,
+      command: packageManager,
       args: ["--version"],
-      suggestion: "Install pnpm with `corepack enable` or `npm install -g pnpm`.",
+      suggestion: packageManager === "pnpm"
+        ? "Install pnpm with `corepack enable`, or set FORGE_PACKAGE_MANAGER=npm."
+        : "npm comes with Node.js. Reinstall Node.js 22 or newer.",
       run
     }),
     checkVersion({
@@ -40,26 +62,11 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorChec
       args: ["-version"],
       minimumMajor: 17,
       suggestion: "Install JDK 17 or newer. Android Studio can manage this for most users.",
+      platforms: ["android"],
       run
     }),
-    checkAndroidSdk(env),
-    checkCommand({
-      id: "adb",
-      label: "Android Debug Bridge",
-      command: "adb",
-      args: ["version"],
-      suggestion: "Install Android SDK Platform Tools from Android Studio > SDK Manager, then ensure platform-tools is on PATH.",
-      run
-    }),
-    checkCommand({
-      id: "capacitor-cli",
-      label: "Capacitor CLI",
-      command: "pnpm",
-      args: ["exec", "cap", "--version"],
-      suggestion: "Run `pnpm install` in this repo or build once so Forge can install Capacitor inside generated projects.",
-      run
-    }),
-    checkCapacitorPackages(cwd)
+    checkAndroidSdk(sdk),
+    checkAdb(sdk.exists ? androidSdkTool(sdk.path, "adb", platform) : undefined, run)
   ]);
 
   checks.push(await checkAndroidStudio(platform));
@@ -73,7 +80,9 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorChec
         label: "CocoaPods",
         command: "pod",
         args: ["--version"],
-        suggestion: "Install CocoaPods with `sudo gem install cocoapods` if iOS dependency installation fails.",
+        optional: true,
+        platforms: ["ios"],
+        suggestion: "Optional: Capacitor 8 projects use Swift Package Manager. Install CocoaPods only for plugins that still need it.",
         run
       })
     ]));
@@ -82,6 +91,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorChec
       id: "xcode",
       label: "Xcode",
       ok: false,
+      platforms: ["ios"],
       message: "iOS builds require macOS with Xcode.",
       suggestion: "Use macOS for iOS builds, or build Android only on this machine."
     });
@@ -97,12 +107,13 @@ async function checkVersion(options: {
   args: string[];
   minimumMajor?: number;
   suggestion: string;
+  platforms?: ForgePlatform[];
   run: (command: string, args: string[]) => Promise<CommandProbeResult | undefined>;
 }): Promise<DoctorCheck> {
   const result = await options.run(options.command, options.args);
   const output = firstLine(result);
   if (!result || result.exitCode !== 0 || !output) {
-    return missingCheck(options.id, options.label, `${options.label} was not found on PATH.`, options.suggestion);
+    return { ...missingCheck(options.id, options.label, `${options.label} was not found on PATH.`, options.suggestion), platforms: options.platforms };
   }
 
   const major = parseMajorVersion(output);
@@ -111,6 +122,7 @@ async function checkVersion(options: {
     id: options.id,
     label: options.label,
     ok,
+    platforms: options.platforms,
     version: output,
     message: ok ? undefined : `${options.label} is too old.`,
     suggestion: ok ? undefined : options.suggestion
@@ -122,6 +134,8 @@ async function checkCommand(options: {
   label: string;
   command: string;
   args: string[];
+  optional?: boolean;
+  platforms?: ForgePlatform[];
   suggestion: string;
   run: (command: string, args: string[]) => Promise<CommandProbeResult | undefined>;
 }): Promise<DoctorCheck> {
@@ -132,23 +146,43 @@ async function checkCommand(options: {
     id: options.id,
     label: options.label,
     ok,
+    optional: options.optional,
+    platforms: options.platforms,
     version: ok ? output : undefined,
     message: ok ? undefined : `${options.label} was not found or returned an error.`,
     suggestion: ok ? undefined : options.suggestion
   };
 }
 
-async function checkAndroidSdk(env: NodeJS.ProcessEnv): Promise<DoctorCheck> {
-  const sdkPath = env.ANDROID_HOME ?? env.ANDROID_SDK_ROOT;
-  const exists = sdkPath ? await pathExists(sdkPath) : false;
+function checkAndroidSdk(sdk: { path: string; configured: boolean; exists: boolean }): DoctorCheck {
   return {
     id: "android-sdk",
     label: "Android SDK",
-    ok: exists,
-    version: sdkPath,
-    message: exists ? undefined : "ANDROID_HOME or ANDROID_SDK_ROOT does not point to an SDK directory.",
-    suggestion: exists ? undefined : "Install Android Studio, open SDK Manager once, then set ANDROID_HOME to the SDK path."
+    ok: sdk.exists,
+    platforms: ["android"],
+    version: sdk.exists ? sdk.path : undefined,
+    message: sdk.exists
+      ? undefined
+      : sdk.configured
+        ? `ANDROID_HOME points to ${sdk.path}, which doesn't exist.`
+        : `No Android SDK at ${sdk.path}, and ANDROID_HOME isn't set.`,
+    suggestion: sdk.exists ? undefined : "Install Android Studio and open its SDK Manager once, or set ANDROID_HOME to your SDK path."
   };
+}
+
+/** adb is often not on PATH, so the copy in the SDK's platform-tools counts too. */
+async function checkAdb(sdkAdb: string | undefined, run: (command: string, args: string[]) => Promise<CommandProbeResult | undefined>): Promise<DoctorCheck> {
+  const options = {
+    id: "adb",
+    label: "Android Debug Bridge",
+    args: ["version"],
+    platforms: ["android"] satisfies ForgePlatform[],
+    suggestion: "Install Android SDK Platform-Tools from Android Studio > SDK Manager.",
+    run
+  };
+  const onPath = await checkCommand({ ...options, command: "adb" });
+  if (onPath.ok || !sdkAdb || !(await pathExists(sdkAdb))) return onPath;
+  return checkCommand({ ...options, command: sdkAdb });
 }
 
 async function checkAndroidStudio(platform: NodeJS.Platform): Promise<DoctorCheck> {
@@ -157,8 +191,10 @@ async function checkAndroidStudio(platform: NodeJS.Platform): Promise<DoctorChec
       id: "android-studio",
       label: "Android Studio",
       ok: false,
-      message: "Automatic Android Studio detection is currently implemented for macOS.",
-      suggestion: "Install Android Studio and use `forge doctor --json` for command-level checks."
+      optional: true,
+      platforms: ["android"],
+      message: "Android Studio detection is only implemented for macOS.",
+      suggestion: "Optional: Forge builds with Gradle and the Android SDK. Android Studio is only needed to open the project."
     };
   }
 
@@ -168,9 +204,11 @@ async function checkAndroidStudio(platform: NodeJS.Platform): Promise<DoctorChec
     id: "android-studio",
     label: "Android Studio",
     ok: exists,
+    optional: true,
+    platforms: ["android"],
     version: exists ? appPath : undefined,
     message: exists ? undefined : "Android Studio was not found in /Applications.",
-    suggestion: exists ? undefined : "Install Android Studio from developer.android.com/studio."
+    suggestion: exists ? undefined : "Optional: install it from developer.android.com/studio to open the generated Android project."
   };
 }
 
@@ -181,6 +219,7 @@ async function checkXcode(run: (command: string, args: string[]) => Promise<Comm
     id: "xcode",
     label: "Xcode",
     ok: Boolean(result && result.exitCode === 0),
+    platforms: ["ios"],
     version: output,
     message: result && result.exitCode === 0 ? undefined : "Xcode command line tools are not ready.",
     suggestion: result && result.exitCode === 0 ? undefined : "Install Xcode from the App Store, open it once, then run `xcode-select --install`."
@@ -194,21 +233,10 @@ async function checkXcodeSelect(run: (command: string, args: string[]) => Promis
     id: "xcode-select",
     label: "Xcode developer directory",
     ok: Boolean(result && result.exitCode === 0 && output),
+    platforms: ["ios"],
     version: output,
     message: result && result.exitCode === 0 ? undefined : "No active Xcode developer directory was found.",
     suggestion: result && result.exitCode === 0 ? undefined : "Run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`."
-  };
-}
-
-async function checkCapacitorPackages(cwd: string): Promise<DoctorCheck> {
-  const packageJsonPath = path.join(cwd, "node_modules", "@capacitor", "core", "package.json");
-  const exists = await pathExists(packageJsonPath);
-  return {
-    id: "capacitor-dependencies",
-    label: "Capacitor dependencies",
-    ok: exists,
-    message: exists ? undefined : "No local @capacitor/core package was found in this working directory.",
-    suggestion: exists ? undefined : "This is okay before a build. Forge installs Capacitor inside generated projects automatically."
   };
 }
 

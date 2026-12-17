@@ -1,39 +1,29 @@
-#!/usr/bin/env node
-import { Command } from "commander";
-import pc from "picocolors";
+// The library entry: `import { build, preview } from "kaitoi-forge"`, and the defineConfig
+// that forge.config.ts files import. It must not start the CLI.
 export { defineConfig } from "@kaitoi/forge-core";
-import { registerBuildCommand } from "./commands/build.js";
-import { registerDevCommand } from "./commands/dev.js";
-import { registerDoctorCommand } from "./commands/doctor.js";
-import { registerExportCommand } from "./commands/export.js";
-import { registerInitCommand } from "./commands/init.js";
-
-const program = new Command();
-
-program
-  .name("forge")
-  .description("Package exported HTML apps as native iOS and Android apps.")
-  .version("0.1.0")
-  .option("--cwd <dir>", "Working directory", process.cwd())
-  .option("--verbose", "Print verbose logs")
-  .showHelpAfterError();
-
-registerInitCommand(program);
-registerBuildCommand(program);
-registerDevCommand(program);
-registerDoctorCommand(program);
-registerExportCommand(program);
-
-program.exitOverride();
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  try {
-    await program.parseAsync(process.argv);
-  } catch (error) {
-    const err = error as Error & { code?: string; suggestion?: string };
-    if (err.code === "commander.helpDisplayed" || err.code === "commander.version") process.exit(0);
-    console.error(`${pc.red("✖")} ${err.message}`);
-    if (err.suggestion) console.error(pc.dim(err.suggestion));
-    process.exit(1);
-  }
-}
+export type { BuildResult, DoctorReport, ExportResult, PreviewResult } from "@kaitoi/forge-core";
+export { ForgeError } from "@kaitoi/forge-shared";
+export type {
+  DoctorCheck,
+  ForgeConfig,
+  ForgeConfigInput,
+  ForgePlatform,
+  Logger,
+  NativeArtifact,
+  NativeTheme,
+  PluginCapabilities
+} from "@kaitoi/forge-shared";
+export {
+  build,
+  configFileNames,
+  doctor,
+  exportProject,
+  preview,
+  resolveConfig,
+  type BuildAppOptions,
+  type ConfigOptions,
+  type ExportProjectOptions,
+  type PreviewAppOptions,
+  type RunOptions
+} from "./api.js";
+export { bundledSkillDir, installSkill, skillName, type InstallSkillOptions, type InstallSkillResult } from "./skill.js";

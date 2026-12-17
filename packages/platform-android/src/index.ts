@@ -3,7 +3,7 @@ import { pathExists, run, type NativeArtifact } from "@kaitoi/forge-shared";
 
 export async function addAndroid(projectDir: string): Promise<void> {
   if (!(await pathExists(path.join(projectDir, "android")))) {
-    await run("pnpm", ["exec", "cap", "add", "android"], { cwd: projectDir });
+    await run("cap", ["add", "android"], { cwd: projectDir });
   }
 }
 
@@ -19,3 +19,5 @@ export async function buildAndroid(projectDir: string, release = false): Promise
       : path.join(androidDir, "app/build/outputs/apk/debug/app-debug.apk")
   }];
 }
+export * from "./devices.js";
+export * from "./sdk.js";
