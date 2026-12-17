@@ -20,7 +20,9 @@ export default defineConfig({
   fixedExtension: false,
   // Source maps would point at sources the package doesn't ship.
   sourcemap: false,
-  dts: { sourcemap: false },
+  // Build mode compiles the referenced internal packages first, so a clean checkout builds
+  // without running `tsc -b` beforehand.
+  dts: { sourcemap: false, tsc: { build: true } },
   // Without this, a type-only import of a dependency survives as a bare `import "execa"` in
   // the declarations, which then need that package's types (and @types/node) to compile.
   // Forge never imports a dependency just for its side effects.

@@ -22,10 +22,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      # Runs the CLI the way users do: through the bin link a package manager installs.
-      - run: pnpm --filter kaitoi-forge-basic-example exec forge --version
-      # Installs the packed tarball with npm, the way users get it, and checks the CLI,
-      # the bundled skill and the code API.
+      # Installs the packed tarball with npm, the way users get it, and checks the CLI (run
+      # through the bin link npm creates), the bundled skill and the code API.
       - name: Package smoke test
         run: |
           pnpm --filter kaitoi-forge pack --pack-destination "$RUNNER_TEMP"
