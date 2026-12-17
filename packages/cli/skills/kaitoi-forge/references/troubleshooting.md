@@ -23,6 +23,20 @@ failed, it holds the last 20 lines of that tool's output. To see everything, rer
 | `NO_ARTIFACT` | The native build finished without an app to install. | Rerun with `--verbose` and read the build output. |
 | `NO_FREE_PORT` | `dev` found no free port. | Pass `--port`. |
 
+## npm warns about install scripts
+
+Recent npm versions skip dependencies' install scripts until the project approves them, and
+end `npm install` with a list of the ones skipped, such as
+`sharp@0.34.5 (install: node install/check.js || npm run build)`. This is expected. sharp's
+script only compiles sharp from source, which happens when a system-wide libvips is installed
+or a source build is requested. Otherwise npm installs a prebuilt binary
+(`@img/sharp-<platform>`) and the script has nothing to do. Forge renders icons and splash
+screens with that binary.
+
+Nothing is broken, so don't approve install scripts, rebuild sharp or reinstall to make the
+warning go away. If the user wants it gone, `npm install-scripts deny sharp` records that
+decision in their `package.json`.
+
 ## When a tool fails (`COMMAND_FAILED`)
 
 The failed command is named in `message`.

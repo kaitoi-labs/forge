@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- The README and the agent skill explain npm's warning that `sharp`'s install script was skipped: it's expected and harmless, so agents don't try to fix it.
+
 ## 0.2.0 - 2026-12-17
 
 ### Added
