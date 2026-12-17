@@ -1,6 +1,6 @@
 {
   "name": "kaitoi-forge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn a web app into native iOS and Android apps. Built for coding agents: one command, JSON results, and a skill that teaches agents to use it.",
   "keywords": [
     "capacitor",
