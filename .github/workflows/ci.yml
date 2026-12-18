@@ -22,16 +22,26 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      # Installs the packed tarball with npm, the way users get it, and checks the CLI (run
-      # through the bin link npm creates), the bundled skill and the code API.
+
+  # The published package has to install and run on every OS, so this packs it and checks it
+  # from an npm install on Linux, macOS and Windows.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.0.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter kaitoi-forge pack --pack-destination "${{ runner.temp }}/pack"
       - name: Package smoke test
-        run: |
-          pnpm --filter kaitoi-forge pack --pack-destination "$RUNNER_TEMP"
-          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund "$RUNNER_TEMP"/kaitoi-forge-*.tgz
-          npx kaitoi-forge --version
-          test -f "$(npx kaitoi-forge skill path)/SKILL.md"
-          node --input-type=module -e "import { build, preview, doctor, resolveConfig } from 'kaitoi-forge'; for (const f of [build, preview, doctor, resolveConfig]) if (typeof f !== 'function') process.exit(1)"
-          # npm resolves relative README links from packages/cli, so the packed README must use absolute ones.
-          node -e "const links = require('fs').readFileSync('node_modules/kaitoi-forge/README.md', 'utf8').match(/(?<!!)\[[^\]]*\]\((?![a-z][a-z0-9+.-]*:|#)[^)\s]+\)/gi); if (links) { console.error('Relative links in the packed README:', links); process.exit(1) }"
+        run: node scripts/package-smoke-test.mjs "${{ runner.temp }}/pack"

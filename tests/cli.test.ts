@@ -16,9 +16,9 @@ const tsx = path.join(repoRoot, "node_modules", ".bin", "tsx");
 const bin = path.join(repoRoot, "packages", "cli", "src", "bin.ts");
 
 /** Runs the CLI and returns its exit code and output, without throwing on failure. */
-async function forge(args: string[], cwd = repoRoot): Promise<{ code: number; stdout: string; stderr: string }> {
+async function forge(args: string[], cwd = repoRoot, env?: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string; stderr: string }> {
   try {
-    const { stdout, stderr } = await execFileAsync(tsx, [bin, ...args], { cwd });
+    const { stdout, stderr } = await execFileAsync(tsx, [bin, ...args], { cwd, env: env && { ...process.env, ...env } });
     return { code: 0, stdout, stderr };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string; stderr?: string };
@@ -60,16 +60,43 @@ describe("--json", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, error: { code: "INVALID_USAGE" } });
   }, 30_000);
 
-  it("installs the skill and says where", async () => {
+  it("installs the skill for Claude Code and for agents that read .agents/skills, and says where", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "forge-skill-"));
 
     const result = await forge(["--cwd", dir, "skill", "install", "--json"]);
 
     expect(result.code).toBe(0);
     const output = JSON.parse(result.stdout);
-    expect(output).toMatchObject({ ok: true, command: "skill install", path: path.join(dir, ".claude", "skills", "kaitoi-forge"), replaced: false });
+    const paths = [path.join(dir, ".claude", "skills", "kaitoi-forge"), path.join(dir, ".agents", "skills", "kaitoi-forge")];
+    expect(output).toMatchObject({ ok: true, command: "skill install", path: paths[0], paths, replaced: false });
     expect(output.files).toContain("SKILL.md");
-    expect(await readFile(path.join(output.path, "SKILL.md"), "utf8")).toMatch(/^---\nname: kaitoi-forge\n/);
+    for (const installed of paths) {
+      expect(await readFile(path.join(installed, "SKILL.md"), "utf8")).toMatch(/^---\r?\nname: kaitoi-forge\r?\n/);
+    }
+  }, 30_000);
+
+  // os.homedir() reads HOME on macOS and Linux and USERPROFILE on Windows.
+  it("installs the skill into the home folder with --global", async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "forge-home-"));
+
+    const result = await forge(["skill", "install", "--global", "--json"], repoRoot, { HOME: home, USERPROFILE: home });
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).paths).toEqual([
+      path.join(home, ".claude", "skills", "kaitoi-forge"),
+      path.join(home, ".agents", "skills", "kaitoi-forge")
+    ]);
+  }, 30_000);
+
+  it("expands ~ in --dir, which Windows shells pass through, and replaces an earlier copy", async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "forge-home-"));
+    const env = { HOME: home, USERPROFILE: home };
+
+    await forge(["skill", "install", "--dir", "~/custom-skills", "--json"], repoRoot, env);
+    const result = await forge(["skill", "install", "--dir", "~/custom-skills", "--json"], repoRoot, env);
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ paths: [path.join(home, "custom-skills", "kaitoi-forge")], replaced: true });
   }, 30_000);
 });
 

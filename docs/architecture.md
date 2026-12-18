@@ -13,7 +13,7 @@ Only `packages/cli` is published, as `kaitoi-forge`. The other workspace package
 - `dist/bin.js`: the `forge` and `kaitoi-forge` commands.
 - `dist/index.js`: the code API (`build`, `preview`, `exportProject`, `doctor`, `resolveConfig`, `defineConfig`).
 - `dist/define-config.js`: `defineConfig` alone, with no dependencies. The config loader resolves a config file's `kaitoi-forge` import to it, so configs load even where the package isn't installed.
-- `skills/kaitoi-forge/`: the agent skill, copied into a project by `forge skill install`.
+- `skills/kaitoi-forge/`: the agent skill, copied into a project's (or with `--global`, the home folder's) `.claude/skills` and `.agents/skills` by `forge skill install`.
 
 `tsc -b` type-checks the internal packages; the CLI is type-checked separately and only tsdown writes its `dist/`.
 

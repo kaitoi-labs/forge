@@ -27,7 +27,7 @@ The agent skill lives in `packages/cli/skills/kaitoi-forge/`. Update it when a c
 
 1. Update the version in `packages/cli/package.json` and move the `Unreleased` notes in `CHANGELOG.md` under it.
 2. Run `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
-3. Run `pnpm --filter kaitoi-forge pack` and check the tarball: `dist/`, `skills/`, `README.md`, `LICENSE` and `package.json`, with no `@kaitoi/*` imports.
+3. Run `pnpm --filter kaitoi-forge pack --pack-destination <dir>` and check the tarball: `dist/`, `skills/`, `README.md`, `LICENSE` and `package.json`, with no `@kaitoi/*` imports. `node scripts/package-smoke-test.mjs <dir>` installs it with npm and checks the CLI, the skill install, the code API and the README links; CI runs it on Linux, macOS and Windows.
 4. Publish with `pnpm --filter kaitoi-forge publish`.
 
 ## Release Style
