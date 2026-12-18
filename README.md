@@ -14,11 +14,13 @@ Install Forge globally, with its agent skill, so your coding agents can use it i
 
 ```sh
 npm install -g kaitoi-forge
-kaitoi-forge skill install --global   # copies the skill into ~/.claude/skills
+kaitoi-forge skill install --global   # copies the skill into ~/.claude/skills and ~/.agents/skills
 kaitoi-forge doctor                   # checks Xcode, the Android SDK and the rest
 ```
 
-This adds the `kaitoi-forge` command, and `forge` as a shorter name unless another tool called `forge` comes first on your `PATH`. Start a new Claude Code session to pick up the skill. To update, run the first two commands again; the skill install replaces the old copy.
+This adds the `kaitoi-forge` command, and `forge` as a shorter name unless another tool called `forge` comes first on your `PATH`.
+
+The skill goes in two folders in your home folder (`%USERPROFILE%` on Windows): `.claude/skills` for Claude Code, and `.agents/skills`, the shared folder that Codex, Gemini CLI and other agents read. OpenCode and GitHub Copilot read both. Start a new agent session to pick up the skill. To update, run the first two commands again; the skill install replaces the old copies.
 
 ### For one project
 
@@ -44,12 +46,12 @@ npx forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.p
 
 ## For coding agents
 
-The skill teaches an agent the whole workflow. Install it for every project (see [Install](#for-every-project)), into one project, or wherever your agent reads skills:
+The skill teaches an agent the whole workflow. Install it for every project (see [Install](#for-every-project)), into one project, or into the folder your agent reads skills from:
 
 ```sh
-npx kaitoi-forge skill install --global   # into ~/.claude/skills, for every project
-npx kaitoi-forge skill install            # into .claude/skills/kaitoi-forge in this project
-npx kaitoi-forge skill install --dir .agents/skills   # for agents that read skills elsewhere
+npx kaitoi-forge skill install --global   # into ~/.claude/skills and ~/.agents/skills, for every project
+npx kaitoi-forge skill install            # into .claude/skills and .agents/skills in this project
+npx kaitoi-forge skill install --dir ~/.gemini/skills   # into one other folder
 ```
 
 Pass `--json` to any command for a machine-readable result on stdout (progress goes to stderr):
@@ -96,7 +98,7 @@ if (report.platforms.ios.ready) {
 | `forge export [input]` | Writes a standalone Capacitor project to `<output>/native-project`, optionally zipped. |
 | `forge doctor` | Checks the tools each platform needs and says whether iOS and Android can build here. |
 | `forge init` | Writes a `forge.config.ts`. |
-| `forge skill install` | Installs the agent skill. `forge skill path` prints where it is in the package. |
+| `forge skill install` | Installs the agent skill for Claude Code (`.claude/skills`) and other agents (`.agents/skills`). `forge skill path` prints where it is in the package. |
 
 Global flags, before or after the command: `--json`, `--verbose` (show the output of every tool Forge runs), `--cwd <dir>`.
 

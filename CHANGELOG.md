@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- `forge skill install` also installs the skill into `.agents/skills`, the folder Codex, Gemini CLI and other agents read, next to `.claude/skills` for Claude Code. With `--global` that's `~/.agents/skills` and `~/.claude/skills`. The JSON result and `installSkill()` add `paths`, listing every installed copy.
+- `forge skill install --dir` expands a leading `~` itself, for Windows shells that pass it through.
+
 ### Fixed
 
 - The links in the README on npmjs.com work. npm resolves relative links from the package's folder in the repo, which pointed them at `packages/cli/packages/cli/...`; the packed README now uses absolute GitHub links.

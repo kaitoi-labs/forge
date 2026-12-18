@@ -7,9 +7,9 @@ export function registerSkillCommand(program: Command): void {
     .description("The agent skill that teaches coding agents to use Forge.");
 
   skill.command("install")
-    .description("Copy the skill into this project's .claude/skills folder.")
-    .option("--global", "Install into ~/.claude/skills instead, for every project")
-    .option("--dir <path>", "Install into this skills folder instead, for agents that read skills from elsewhere")
+    .description("Copy the skill into this project's .claude/skills and .agents/skills folders.")
+    .option("--global", "Install into ~/.claude/skills and ~/.agents/skills instead, for every project")
+    .option("--dir <path>", "Install into this one skills folder instead, for agents that read skills from elsewhere")
     .action(async (options: { global?: boolean; dir?: string }, command: Command) => {
       const context = getContext(command);
       const result = await installSkill({ cwd: context.cwd, dir: options.dir, global: options.global });
@@ -17,7 +17,7 @@ export function registerSkillCommand(program: Command): void {
         printJson({ command: "skill install", ...result });
         return;
       }
-      getLogger(command).success(`${result.replaced ? "Updated" : "Installed"} the kaitoi-forge skill in ${result.path}`);
+      getLogger(command).success(`${result.replaced ? "Updated" : "Installed"} the kaitoi-forge skill in ${result.paths.join(" and ")}`);
     });
 
   skill.command("path")
