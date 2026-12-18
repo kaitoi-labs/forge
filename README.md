@@ -223,7 +223,7 @@ pnpm --filter kaitoi-forge pack   # inspect the tarball first
 pnpm --filter kaitoi-forge publish
 ```
 
-Packing runs `scripts/prepack.mjs`, which copies this README and the license into the package.
+Packing runs `scripts/prepack.mjs`, which copies this README and the license into the package and makes the README's relative links absolute, since npm would resolve them from `packages/cli`.
 
 ## License
 
