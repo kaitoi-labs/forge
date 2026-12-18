@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- The README explains how to install Forge globally with its agent skill, so coding agents can use it in any project.
+- The install-scripts note says that `npm install-scripts deny sharp` only works in a project; for a global install, the warning can be ignored.
+
 ## 0.2.1 - 2026-12-17
 
 ### Documentation

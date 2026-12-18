@@ -35,7 +35,8 @@ screens with that binary.
 
 Nothing is broken, so don't approve install scripts, rebuild sharp or reinstall to make the
 warning go away. If the user wants it gone, `npm install-scripts deny sharp` records that
-decision in their `package.json`.
+decision in their `package.json`. That only works in a project: npm can't deny scripts for a
+global install (`npm install -g`), so there the warning just stays.
 
 ## When a tool fails (`COMMAND_FAILED`)
 
