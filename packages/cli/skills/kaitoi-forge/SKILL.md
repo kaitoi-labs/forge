@@ -20,9 +20,10 @@ What Forge does not do, so you can set expectations with the user:
 
 ## Running Forge
 
-Use `npx kaitoi-forge <command>`. In a project that has `kaitoi-forge` installed
-(`npm install -D kaitoi-forge`), `npx forge <command>` works too. Without that install,
-`npx forge` would fetch an unrelated package called `forge`, so spell out `kaitoi-forge`.
+Use `npx kaitoi-forge <command>`. It runs the project's copy, else a global install
+(`npm install -g kaitoi-forge`), else downloads the package. Where `kaitoi-forge` is installed,
+`npx forge <command>` works too. Without an install, `npx forge` would fetch an unrelated
+package called `forge`, so spell out `kaitoi-forge`.
 
 Recent npm versions warn during install that `sharp`'s install script was skipped. That's
 expected and harmless; don't approve scripts or rebuild anything for it (see

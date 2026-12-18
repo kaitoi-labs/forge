@@ -6,13 +6,31 @@ Forge is built to be used by coding agents as well as people: every command can 
 
 ## Install
 
+Forge needs Node.js 22 or newer, Xcode for iOS (macOS only), and the Android SDK with JDK 17+ for Android.
+
+### For every project
+
+Install Forge globally, with its agent skill, so your coding agents can use it in any project:
+
+```sh
+npm install -g kaitoi-forge
+kaitoi-forge skill install --global   # copies the skill into ~/.claude/skills
+kaitoi-forge doctor                   # checks Xcode, the Android SDK and the rest
+```
+
+This adds the `kaitoi-forge` command, and `forge` as a shorter name unless another tool called `forge` comes first on your `PATH`. Start a new Claude Code session to pick up the skill. To update, run the first two commands again; the skill install replaces the old copy.
+
+### For one project
+
 ```sh
 npm install -D kaitoi-forge
 ```
 
-Then run it with `npx forge <command>` (or `npx kaitoi-forge <command>` without installing). Forge needs Node.js 22 or newer, Xcode for iOS (macOS only), and the Android SDK with JDK 17+ for Android. `npx forge doctor` checks all of it.
+Then run it there with `npx forge <command>`. To try Forge without installing it, run `npx kaitoi-forge <command>`.
 
-Recent npm versions may end the install with a warning that the install script of `sharp` was skipped. Nothing is broken: sharp, which Forge uses for icons and splash screens, comes with prebuilt binaries for macOS, Linux and Windows, and its script is only needed to compile it from source. To silence the warning, run `npm install-scripts deny sharp`.
+### npm's install-scripts warning
+
+Recent npm versions may end the install with a warning that the install script of `sharp` was skipped. Nothing is broken: sharp, which Forge uses for icons and splash screens, comes with prebuilt binaries for macOS, Linux and Windows, and its script is only needed to compile it from source. In a project, `npm install-scripts deny sharp` silences the warning. npm can't deny scripts for global installs, so there, ignore it.
 
 ## Quick start
 
@@ -26,11 +44,11 @@ npx forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.p
 
 ## For coding agents
 
-Install the skill into the project so the agent knows how to use Forge:
+The skill teaches an agent the whole workflow. Install it for every project (see [Install](#for-every-project)), into one project, or wherever your agent reads skills:
 
 ```sh
-npx kaitoi-forge skill install            # into .claude/skills/kaitoi-forge
 npx kaitoi-forge skill install --global   # into ~/.claude/skills, for every project
+npx kaitoi-forge skill install            # into .claude/skills/kaitoi-forge in this project
 npx kaitoi-forge skill install --dir .agents/skills   # for agents that read skills elsewhere
 ```
 
