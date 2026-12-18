@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The links in the README on npmjs.com work. npm resolves relative links from the package's folder in the repo, which pointed them at `packages/cli/packages/cli/...`; the packed README now uses absolute GitHub links.
+
 ## 0.2.2 - 2026-12-17
 
 ### Documentation

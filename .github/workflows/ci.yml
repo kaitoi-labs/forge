@@ -33,3 +33,5 @@ jobs:
           npx kaitoi-forge --version
           test -f "$(npx kaitoi-forge skill path)/SKILL.md"
           node --input-type=module -e "import { build, preview, doctor, resolveConfig } from 'kaitoi-forge'; for (const f of [build, preview, doctor, resolveConfig]) if (typeof f !== 'function') process.exit(1)"
+          # npm resolves relative README links from packages/cli, so the packed README must use absolute ones.
+          node -e "const links = require('fs').readFileSync('node_modules/kaitoi-forge/README.md', 'utf8').match(/(?<!!)\[[^\]]*\]\((?![a-z][a-z0-9+.-]*:|#)[^)\s]+\)/gi); if (links) { console.error('Relative links in the packed README:', links); process.exit(1) }"
