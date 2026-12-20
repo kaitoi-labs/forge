@@ -9,7 +9,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     bin: "src/bin.ts",
-    // Loaded by path when a forge.config.ts imports "kaitoi-forge" outside a project that installs it.
+    // Loaded by path when a forge.config.ts imports "@kaitoi/forge" outside a project that installs it.
     "define-config": "../core/src/define-config.ts"
   },
   format: "esm",

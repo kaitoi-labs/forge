@@ -59,10 +59,9 @@ describe("config schema", () => {
 });
 
 describe("loading forge.config.ts", () => {
-  // `forge init` writes this import. It has to load where kaitoi-forge isn't installed.
-  it("resolves the kaitoi-forge import outside any project that installs it", async () => {
+  it.each(["@kaitoi/forge", "kaitoi-forge"])("resolves %s in configs without a local install", async (name) => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "forge-config-"));
-    await writeFile(path.join(dir, "forge.config.ts"), `import { defineConfig } from "kaitoi-forge";
+    await writeFile(path.join(dir, "forge.config.ts"), `import { defineConfig } from "${name}";
 
 export default defineConfig({ appId: "io.kaitoi.outside", appName: "Outside", theme: "dark" });
 `, "utf8");

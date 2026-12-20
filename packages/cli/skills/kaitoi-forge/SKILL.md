@@ -1,6 +1,6 @@
 ---
 name: kaitoi-forge
-description: Turn a web app into native iOS and Android apps with Kaitoi Forge (the `kaitoi-forge` npm package, `forge` CLI). Forge generates the Capacitor projects, icons, splash screens and native settings, compiles an iOS Simulator app or Android APK, and screenshots the app running on a simulator or emulator, so no native boilerplate has to be written by hand. Use this skill whenever the user wants a web app, HTML page, PWA, prototype or site (React, Vue, Svelte, Vite, Next static export, plain HTML) as an iPhone, iOS, Android or mobile app, an APK or AAB, a "native wrapper", or wants to see it on a phone simulator, even if they never mention Forge or Capacitor. Also use it when a forge.config.ts exists or a forge command fails.
+description: Turn a web app into native iOS and Android apps with Kaitoi Forge (the `@kaitoi/forge` npm package, `forge` CLI). Forge generates the Capacitor projects, icons, splash screens and native settings, compiles an iOS Simulator app or Android APK, and screenshots the app running on a simulator or emulator, so no native boilerplate has to be written by hand. Use this skill whenever the user wants a web app, HTML page, PWA, prototype or site (React, Vue, Svelte, Vite, Next static export, plain HTML) as an iPhone, iOS, Android or mobile app, an APK or AAB, a "native wrapper", or wants to see it on a phone simulator, even if they never mention Forge or Capacitor. Also use it when a forge.config.ts exists or a forge command fails.
 ---
 
 # Kaitoi Forge: web app to native app
@@ -20,14 +20,10 @@ What Forge does not do, so you can set expectations with the user:
 
 ## Running Forge
 
-Use `npx kaitoi-forge <command>`. It runs the project's copy, else a global install
-(`npm install -g kaitoi-forge`), else downloads the package. Where `kaitoi-forge` is installed,
-`npx forge <command>` works too. Without an install, `npx forge` would fetch an unrelated
-package called `forge`, so spell out `kaitoi-forge`.
-
-Recent npm versions warn during install that `sharp`'s install script was skipped. That's
-expected and harmless; don't approve scripts or rebuild anything for it (see
-[references/troubleshooting.md](references/troubleshooting.md#npm-warns-about-install-scripts)).
+Use `npx @kaitoi/forge <command>` to run the project's copy or fetch the scoped package.
+For a global install, run `npm install -g @kaitoi/forge`, then `kaitoi-forge <command>`.
+Keep the scope when using npx. Without a local install, `npx forge` can fetch an unrelated package.
+For older installations see [the migration notes](references/troubleshooting.md#upgrading-forge).
 
 Pass `--json` to every command. The result then arrives as a single JSON object on stdout,
 and progress goes to stderr:
@@ -56,7 +52,7 @@ is quiet, because Gradle and xcodebuild can go a long time without printing anyt
 ### 1. Check what this machine can build
 
 ```bash
-npx kaitoi-forge doctor --json
+npx @kaitoi/forge doctor --json
 ```
 
 Look at `platforms.ios.ready` and `platforms.android.ready`. When a platform isn't ready,
@@ -96,7 +92,7 @@ compiled, and Forge keeps the last three.
 ### 4. Preview it, and look at the screenshot
 
 ```bash
-npx kaitoi-forge preview dist --platform ios \
+npx @kaitoi/forge preview dist --platform ios \
   --app-name "Todo" --app-id com.example.todo --icon ./icon.png --json
 ```
 
@@ -123,7 +119,7 @@ taken 3 seconds after launch; pass `--wait 8` for apps that load data first.
 ### 5. Build the deliverables
 
 ```bash
-npx kaitoi-forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.png --json
+npx @kaitoi/forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.png --json
 ```
 
 `artifacts` lists what was built: `type: "app"` is the iOS Simulator app, `type: "apk"` the
@@ -143,14 +139,14 @@ Flags are enough for a one-off build. When the app will be built repeatedly, or 
 plugins or a fixed theme, create a config file so every build uses the same settings:
 
 ```bash
-npx kaitoi-forge init --yes --json --app-name "Todo" --app-id com.example.todo --input ./dist
+npx @kaitoi/forge init --yes --json --app-name "Todo" --app-id com.example.todo --input ./dist
 ```
 
 This writes `forge.config.ts`, which Forge reads automatically. Flags still override it. A
 minimal config:
 
 ```ts
-import { defineConfig } from "kaitoi-forge";
+import { defineConfig } from "@kaitoi/forge";
 
 export default defineConfig({
   appId: "com.example.todo",
@@ -191,5 +187,5 @@ It covers safe areas, backgrounds, network and API calls, and what Forge changes
   `preview` instead.
 - `forge export`: writes a standalone Capacitor project to `<output>/native-project`, with
   `--zip` to archive it.
-- From code: `import { build, preview, doctor } from "kaitoi-forge"` takes the same options as
+- From code: `import { build, preview, doctor } from "@kaitoi/forge"` takes the same options as
   the flags in camelCase (`appId`, `platforms`, `skipNativeBuild`) and returns the same results.

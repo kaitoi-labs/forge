@@ -1,6 +1,6 @@
 # Architecture
 
-`kaitoi-forge` keeps user-facing CLI concerns separate from native project generation.
+Kaitoi Forge keeps user-facing CLI concerns separate from native project generation.
 
 The CLI package owns terminal parsing and display, the code API and the agent skill. The core package owns build intent, cache keys, config normalization, and orchestration. Platform packages own native build details and devices (simulators, emulators). Template packages render deterministic Capacitor projects. The shared package holds types, errors, logging and process helpers.
 
@@ -8,11 +8,11 @@ This structure keeps future targets such as Tauri desktop, PWA export, cloud bui
 
 ## Packaging
 
-Only `packages/cli` is published, as `kaitoi-forge`. The other workspace packages are private: tsdown compiles them into the CLI's `dist/`, and their third-party dependencies are listed in the CLI's `package.json`. The type declarations are bundled the same way, so consumers never see an `@kaitoi/*` import.
+Only `packages/cli` is published, as `@kaitoi/forge`. The other workspace packages are private: tsdown compiles them into the CLI's `dist/`, and their third-party dependencies are listed in the CLI's `package.json`. The type declarations are bundled the same way, so consumers never need the private workspace packages.
 
 - `dist/bin.js`: the `forge` and `kaitoi-forge` commands.
 - `dist/index.js`: the code API (`build`, `preview`, `exportProject`, `doctor`, `resolveConfig`, `defineConfig`).
-- `dist/define-config.js`: `defineConfig` alone, with no dependencies. The config loader resolves a config file's `kaitoi-forge` import to it, so configs load even where the package isn't installed.
+- `dist/define-config.js`: `defineConfig` alone, with no dependencies. The config loader resolves both `@kaitoi/forge` and legacy `kaitoi-forge` config imports to it, so configs load even where the package isn't installed.
 - `skills/kaitoi-forge/`: the agent skill, copied into a project's (or with `--global`, the home folder's) `.claude/skills` and `.agents/skills` by `forge skill install`.
 
 `tsc -b` type-checks the internal packages; the CLI is type-checked separately and only tsdown writes its `dist/`.

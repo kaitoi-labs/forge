@@ -6,6 +6,6 @@
     "build:native": "forge build --skip-native-build"
   },
   "devDependencies": {
-    "kaitoi-forge": "workspace:*"
+    "@kaitoi/forge": "workspace:*"
   }
 }

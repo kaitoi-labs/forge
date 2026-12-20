@@ -1,4 +1,4 @@
-# kaitoi-forge
+# Kaitoi Forge
 
 Turn a web app into native iOS and Android apps. Point Forge at a built web app (a `dist` folder or a single HTML file) and it generates the Capacitor projects, icons, splash screens and native settings, compiles an iOS Simulator app and an Android APK, and can run the result on a simulator and screenshot it.
 
@@ -13,7 +13,7 @@ Forge needs Node.js 22 or newer, Xcode for iOS (macOS only), and the Android SDK
 Install Forge globally, with its agent skill, so your coding agents can use it in any project:
 
 ```sh
-npm install -g kaitoi-forge
+npm install -g @kaitoi/forge
 kaitoi-forge skill install --global   # copies the skill into ~/.claude/skills and ~/.agents/skills
 kaitoi-forge doctor                   # checks Xcode, the Android SDK and the rest
 ```
@@ -25,21 +25,23 @@ The skill goes in two folders in your home folder (`%USERPROFILE%` on Windows): 
 ### For one project
 
 ```sh
-npm install -D kaitoi-forge
+npm install -D @kaitoi/forge
 ```
 
-Then run it there with `npx forge <command>`. To try Forge without installing it, run `npx kaitoi-forge <command>`.
+Run `npx @kaitoi/forge <command>` to use the local install or try Forge without installing it first. The unscoped npm package `forge` belongs to a different project.
 
-### npm's install-scripts warning
+### Moving from `kaitoi-forge`
 
-Recent npm versions may end the install with a warning that the install script of `sharp` was skipped. Nothing is broken: sharp, which Forge uses for icons and splash screens, comes with prebuilt binaries for macOS, Linux and Windows, and its script is only needed to compile it from source. In a project, `npm install-scripts deny sharp` silences the warning. npm can't deny scripts for global installs, so there, ignore it.
+Use the same installation method as before. For a global install, run `npm uninstall -g kaitoi-forge` first so the new package can own both commands. For a project, run `npm uninstall kaitoi-forge` and then `npm install -D @kaitoi/forge`.
+
+Update JavaScript and TypeScript imports to `@kaitoi/forge`. Forge still reads existing `forge.config.ts` files that import the old name. Run `kaitoi-forge skill install --global` again if you installed the agent skill globally.
 
 ## Quick start
 
 ```sh
 npm run build                      # build your web app first; Forge packages the output
-npx forge preview dist --platform ios --app-name "Todo" --app-id com.example.todo --icon ./icon.png
-npx forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.png
+npx @kaitoi/forge preview dist --platform ios --app-name "Todo" --app-id com.example.todo --icon ./icon.png
+npx @kaitoi/forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.png
 ```
 
 `preview` builds the app, runs it on an iOS simulator or Android emulator and saves a screenshot. `build` makes the deliverables: an iOS Simulator app, an Android debug APK, or with `--release` an unsigned Android App Bundle. Add the output folder (`./build` by default) to `.gitignore`.
@@ -49,16 +51,16 @@ npx forge build dist --app-name "Todo" --app-id com.example.todo --icon ./icon.p
 The skill teaches an agent the whole workflow. Install it for every project (see [Install](#for-every-project)), into one project, or into the folder your agent reads skills from:
 
 ```sh
-npx kaitoi-forge skill install --global   # into ~/.claude/skills and ~/.agents/skills, for every project
-npx kaitoi-forge skill install            # into .claude/skills and .agents/skills in this project
-npx kaitoi-forge skill install --dir ~/.gemini/skills   # into one other folder
+npx @kaitoi/forge skill install --global   # into ~/.claude/skills and ~/.agents/skills, for every project
+npx @kaitoi/forge skill install            # into .claude/skills and .agents/skills in this project
+npx @kaitoi/forge skill install --dir ~/.gemini/skills   # into one other folder
 ```
 
 Pass `--json` to any command for a machine-readable result on stdout (progress goes to stderr):
 
 ```sh
-npx kaitoi-forge doctor --json
-npx kaitoi-forge preview dist --platform ios --app-id com.example.todo --json
+npx @kaitoi/forge doctor --json
+npx @kaitoi/forge preview dist --platform ios --app-id com.example.todo --json
 ```
 
 ```json
@@ -79,7 +81,7 @@ Failures exit with code 1 and print `{ "ok": false, "error": { "code": "INPUT_NO
 The same operations are available from code:
 
 ```ts
-import { build, doctor, preview } from "kaitoi-forge";
+import { build, doctor, preview } from "@kaitoi/forge";
 
 const report = await doctor();
 if (report.platforms.ios.ready) {
@@ -143,7 +145,7 @@ Checks Node.js, the package manager, Java, the Android SDK (including its defaul
 ## Configuration
 
 ```ts
-import { defineConfig } from "kaitoi-forge";
+import { defineConfig } from "@kaitoi/forge";
 
 export default defineConfig({
   appId: "com.example.todo",
@@ -170,7 +172,7 @@ export default defineConfig({
 });
 ```
 
-Forge reads `forge.config.ts`, `.mts`, `.js` or `.mjs` from the working directory. `npx forge init --yes --app-name "Todo" --app-id com.example.todo` writes one. Plugins (camera, filesystem, notifications, haptics, share, biometrics) add their native code to the app; to call them from the web app, install the same Capacitor 8 packages there. See the skill's [config reference](packages/cli/skills/kaitoi-forge/references/config.md).
+Forge reads `forge.config.ts`, `.mts`, `.js` or `.mjs` from the working directory. `npx @kaitoi/forge init --yes --app-name "Todo" --app-id com.example.todo` writes one. Plugins (camera, filesystem, notifications, haptics, share, biometrics) add their native code to the app; to call them from the web app, install the same Capacitor 8 packages there. See the skill's [config reference](packages/cli/skills/kaitoi-forge/references/config.md).
 
 ## How the web app is packaged
 
@@ -202,7 +204,7 @@ open "$(cat build/metadata/last-project.txt)/ios/App/App.xcodeproj"
 
 ## Development
 
-This repo is a pnpm monorepo. `packages/cli` is the published `kaitoi-forge` package; the other packages are internal and bundled into it at build time:
+This repo is a pnpm monorepo. `packages/cli` is the published `@kaitoi/forge` package. The other packages are internal and bundled into it at build time:
 
 - `packages/cli`: the CLI, the programmatic API, and the agent skill (`skills/kaitoi-forge`)
 - `packages/core`: config loading, the build pipeline, preview, export, dev, doctor
@@ -220,9 +222,9 @@ pnpm forge --cwd examples/kaitoi-export preview index.html --platform ios --icon
 To release, bump the version in `packages/cli/package.json`, then:
 
 ```sh
-pnpm --filter kaitoi-forge build
-pnpm --filter kaitoi-forge pack   # inspect the tarball first
-pnpm --filter kaitoi-forge publish
+pnpm --filter @kaitoi/forge build
+pnpm --filter @kaitoi/forge pack   # inspect the tarball first
+pnpm --filter @kaitoi/forge publish
 ```
 
 Packing runs `scripts/prepack.mjs`, which copies this README and the license into the package and makes the README's relative links absolute, since npm would resolve them from `packages/cli`.
