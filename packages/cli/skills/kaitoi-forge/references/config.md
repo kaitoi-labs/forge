@@ -67,7 +67,7 @@ them in the exported project (`forge export`) in Xcode.
 ## Example
 
 ```ts
-import { defineConfig } from "kaitoi-forge";
+import { defineConfig } from "@kaitoi/forge";
 
 export default defineConfig({
   appId: "com.example.todo",
@@ -89,5 +89,5 @@ export default defineConfig({
 });
 ```
 
-The `import { defineConfig } from "kaitoi-forge"` line works even when the project doesn't
-install `kaitoi-forge`: Forge resolves it itself. `defineConfig` only adds type checking.
+The `import { defineConfig } from "@kaitoi/forge"` line works even when the project doesn't
+install `@kaitoi/forge`. Forge resolves it itself and also accepts the old `kaitoi-forge` import in existing configs. `defineConfig` only adds type checking.

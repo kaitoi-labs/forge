@@ -6,6 +6,6 @@
     "build:native": "forge build index.html --app-name \"Kaitoi Travel Cards\" --display-name Travel --app-id io.kaitoi.travelcards --icon icon.svg --platform ios --platform android --skip-native-build"
   },
   "devDependencies": {
-    "kaitoi-forge": "workspace:*"
+    "@kaitoi/forge": "workspace:*"
   }
 }

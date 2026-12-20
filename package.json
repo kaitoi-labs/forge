@@ -9,11 +9,11 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "dev": "pnpm --filter kaitoi-forge dev",
+    "dev": "pnpm --filter @kaitoi/forge dev",
     "forge": "tsx packages/cli/src/bin.ts",
     "kaitoi-forge": "tsx packages/cli/src/bin.ts",
     "lint": "eslint .",
-    "typecheck": "tsc -b && pnpm --filter kaitoi-forge typecheck",
+    "typecheck": "tsc -b && pnpm --filter @kaitoi/forge typecheck",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -21,7 +21,7 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^25.6.2",
     "eslint": "^10.3.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.2",

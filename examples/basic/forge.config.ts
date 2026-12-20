@@ -1,4 +1,4 @@
-import { defineConfig } from "kaitoi-forge";
+import { defineConfig } from "@kaitoi/forge";
 
 export default defineConfig({
   appId: "io.kaitoi.basic",

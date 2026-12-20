@@ -67,7 +67,7 @@ function parsePlatforms(value: string): ForgePlatform[] {
 }
 
 function renderConfig(values: { appName: string; appDisplayName: string; appId: string; input: string; output: string; platforms: ForgePlatform[]; icon: string; splash: string }): string {
-  return `import { defineConfig } from "kaitoi-forge";
+  return `import { defineConfig } from "@kaitoi/forge";
 
 export default defineConfig({
   appId: ${JSON.stringify(values.appId)},

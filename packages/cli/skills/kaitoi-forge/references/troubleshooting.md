@@ -11,7 +11,7 @@ failed, it holds the last 20 lines of that tool's output. To see everything, rer
 | `CONFIG_NOT_FOUND` | `--config` names a missing file. | Fix the path, or leave `--config` out and pass flags. |
 | `CONFIG_INVALID` | A setting is invalid; `suggestion` lists each one. | Most often `appId`: it needs at least two dot-separated parts, each starting with a letter (`com.example.todo`). |
 | `CONFIG_LOAD_FAILED` | The config file threw while loading. | The message includes the cause, usually a syntax error or a bad import. |
-| `INVALID_USAGE`, `INVALID_OPTION` | An unknown flag, or a bad value such as `--platform web`. | `npx kaitoi-forge <command> --help` lists the flags. |
+| `INVALID_USAGE`, `INVALID_OPTION` | An unknown flag, or a bad value such as `--platform web`. | `npx @kaitoi/forge <command> --help` lists the flags. |
 | `COMMAND_FAILED` | A tool Forge runs failed. | See the tool-specific notes below. |
 | `COMMAND_TIMED_OUT` | A device command didn't answer in time. | Usually a simulator or emulator stuck while booting. Retry once; if it fails again, tell the user, who may need to restart it. |
 | `NO_PLATFORM` | No platform was given and the config lists none. | Pass `--platform ios` or `--platform android`. |
@@ -23,20 +23,14 @@ failed, it holds the last 20 lines of that tool's output. To see everything, rer
 | `NO_ARTIFACT` | The native build finished without an app to install. | Rerun with `--verbose` and read the build output. |
 | `NO_FREE_PORT` | `dev` found no free port. | Pass `--port`. |
 
-## npm warns about install scripts
+## Upgrading Forge
 
-Recent npm versions skip dependencies' install scripts until the project approves them, and
-end `npm install` with a list of the ones skipped, such as
-`sharp@0.34.5 (install: node install/check.js || npm run build)`. This is expected. sharp's
-script only compiles sharp from source, which happens when a system-wide libvips is installed
-or a source build is requested. Otherwise npm installs a prebuilt binary
-(`@img/sharp-<platform>`) and the script has nothing to do. Forge renders icons and splash
-screens with that binary.
-
-Nothing is broken, so don't approve install scripts, rebuild sharp or reinstall to make the
-warning go away. If the user wants it gone, `npm install-scripts deny sharp` records that
-decision in their `package.json`. That only works in a project: npm can't deny scripts for a
-global install (`npm install -g`), so there the warning just stays.
+Forge moved to `@kaitoi/forge` in 0.2.4. Run `npm prefix` to check the current project
+and `npm explain sharp` to see which dependency brought in an older version.
+Check the project manifest before replacing the old package. Preserve the original
+dependency type and switch code imports to `@kaitoi/forge`. For global installs,
+remove the old global package before installing the new one. Both provide the
+same CLI commands. Refresh the installed skill after upgrading.
 
 ## When a tool fails (`COMMAND_FAILED`)
 

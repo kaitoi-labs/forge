@@ -1,6 +1,6 @@
 {
-  "name": "kaitoi-forge",
-  "version": "0.2.3",
+  "name": "@kaitoi/forge",
+  "version": "0.2.4",
   "description": "Turn a web app into native iOS and Android apps. Built for coding agents: one command, JSON results, and a skill that teaches agents to use it.",
   "keywords": [
     "capacitor",
@@ -18,11 +18,14 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kaitoi-labs/kaitoi-forge.git",
+    "url": "git+https://github.com/kaitoi-labs/forge.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/kaitoi-labs/kaitoi-forge#readme",
-  "bugs": "https://github.com/kaitoi-labs/kaitoi-forge/issues",
+  "homepage": "https://github.com/kaitoi-labs/forge#readme",
+  "bugs": "https://github.com/kaitoi-labs/forge/issues",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.0"
@@ -59,7 +62,7 @@
     "ora": "^9.4.0",
     "parse5": "^8.1.1",
     "picocolors": "^1.1.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "zod": "^4.4.3"
   },
   "devDependencies": {

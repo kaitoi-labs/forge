@@ -13,9 +13,7 @@ import {
 
 export { defineConfig } from "./define-config.js";
 
-// `forge init` writes `import { defineConfig } from "kaitoi-forge"`. That import has to work
-// even where kaitoi-forge isn't installed (Forge run from a checkout), so config files
-// resolve it to this package's own defineConfig module (.ts from source, .js when built).
+// Resolve current and pre-scope configs even when Forge runs outside a local install.
 // Next to this module: define-config.ts in src, define-config.js in the published bundle.
 const thisModule = fileURLToPath(import.meta.url);
 const defineConfigModule = path.join(path.dirname(thisModule), `define-config${path.extname(thisModule)}`);
@@ -30,7 +28,7 @@ export async function loadConfig(options: LoadConfigOptions): Promise<ForgeConfi
   const configPath = path.resolve(options.cwd, options.configFile ?? "forge.config.ts");
   const jiti = createJiti(import.meta.url, {
     interopDefault: true,
-    alias: { "kaitoi-forge": defineConfigModule }
+    alias: { "@kaitoi/forge": defineConfigModule, "kaitoi-forge": defineConfigModule }
   });
 
   let loaded: unknown;

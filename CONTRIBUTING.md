@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping make `kaitoi-forge` better.
+Thanks for helping make Kaitoi Forge better.
 
 ## Local Setup
 
@@ -19,7 +19,7 @@ pnpm test
 
 ## Packages
 
-Only `packages/cli` is published, as `kaitoi-forge`. The other packages are private and compiled into it, so a new third-party dependency of any of them also goes in `packages/cli/package.json`. See [docs/architecture.md](docs/architecture.md#packaging).
+Only `packages/cli` is published, as `@kaitoi/forge`. The other packages are private and compiled into it, so a new third-party dependency of any of them also goes in `packages/cli/package.json`. See [docs/architecture.md](docs/architecture.md#packaging).
 
 The agent skill lives in `packages/cli/skills/kaitoi-forge/`. Update it when a command, flag, error code or default changes: agents follow it literally.
 
@@ -27,8 +27,8 @@ The agent skill lives in `packages/cli/skills/kaitoi-forge/`. Update it when a c
 
 1. Update the version in `packages/cli/package.json` and move the `Unreleased` notes in `CHANGELOG.md` under it.
 2. Run `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
-3. Run `pnpm --filter kaitoi-forge pack --pack-destination <dir>` and check the tarball: `dist/`, `skills/`, `README.md`, `LICENSE` and `package.json`, with no `@kaitoi/*` imports. `node scripts/package-smoke-test.mjs <dir>` installs it with npm and checks the CLI, the skill install, the code API and the README links; CI runs it on Linux, macOS and Windows.
-4. Publish with `pnpm --filter kaitoi-forge publish`.
+3. Run `pnpm --filter @kaitoi/forge pack --pack-destination <dir>` and check the tarball: `dist/`, `skills/`, `README.md`, `LICENSE` and `package.json`, without imports of private workspace packages. `node scripts/package-smoke-test.mjs <dir>` installs it with npm and checks the CLI, the skill install, the code API and the README links; CI runs it on Linux, macOS and Windows.
+4. Publish with `pnpm --filter @kaitoi/forge publish`.
 
 ## Release Style
 

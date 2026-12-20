@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.4 - 2026-12-20
+
+### Changed
+
+- Forge is now published as `@kaitoi/forge` from [kaitoi-labs/forge](https://github.com/kaitoi-labs/forge). The `forge` and `kaitoi-forge` commands and skill directory stay the same.
+- New configs import `@kaitoi/forge`. The config loader accepts both names so existing projects still build.
+
+### Fixed
+
+- Updated the image tooling used for app icons and splash screens from sharp 0.34.5 to 0.35.6.
+
 ## 0.2.3 - 2026-12-18
 
 ### Changed

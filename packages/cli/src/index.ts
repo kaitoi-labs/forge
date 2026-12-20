@@ -1,4 +1,4 @@
-// The library entry: `import { build, preview } from "kaitoi-forge"`, and the defineConfig
+// The library entry: `import { build, preview } from "@kaitoi/forge"`, and the defineConfig
 // that forge.config.ts files import. It must not start the CLI.
 export { defineConfig } from "@kaitoi/forge-core";
 export type { BuildResult, DoctorReport, ExportResult, PreviewResult } from "@kaitoi/forge-core";
